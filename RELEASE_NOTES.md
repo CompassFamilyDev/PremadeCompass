@@ -1,3 +1,3 @@
-# PremadeCompass v1.6.3
+# PremadeCompass v1.6.4
 
-- Season data for the Content tab is now maintained in the repo / Season-Daten für den Inhalte-Tab werden jetzt im Repo gepflegt
+- Small improvements and fixes / Kleine Verbesserungen und Fehlerbehebungen
