@@ -1,13 +1,11 @@
 # PremadeCompass Changelog
 
-## v1.6.6
+## v1.0.0
 
-New logo and in-game icon. / Neues Logo und Spiel-Icon.
+First release. / Erste Version.
 
-## v1.6.5
-
-All WoW client languages. / Alle WoW-Client-Sprachen.
-
-## v1.6.3
-
-First repository version. / Erste Repo-Version.
+- Country flags in group list, tooltips, applicants and player tooltips / Landesflaggen in Gruppenliste, Tooltips, Bewerbern und Spieler-Tooltips
+- Group filters, leader block list, one listing per leader / Gruppenfilter, Blockliste, ein Listing pro Leiter
+- Applicant language filter (hide or auto-decline) / Sprachfilter für Bewerber (ausblenden oder ablehnen)
+- Content filter: M+ season dungeons, season raids, bosses killed / Inhalte-Filter: M+-Season-Dungeons, Season-Raids, besiegte Bosse
+- All WoW client languages / Alle WoW-Client-Sprachen
