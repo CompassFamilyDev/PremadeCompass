@@ -1,0 +1,59 @@
+{
+  "season": {
+    "enUS": "MN Season 2"
+  },
+  "raiderio_expansion_id": 11,
+  "dungeons": [
+    {
+      "id": 588,
+      "name": {
+        "enUS": "Altar of Fangs"
+      }
+    },
+    {
+      "id": 586,
+      "name": {
+        "enUS": "Den of Nalorakk"
+      }
+    },
+    {
+      "id": 249,
+      "name": {
+        "enUS": "Kings' Rest"
+      }
+    },
+    {
+      "id": 587,
+      "name": {
+        "enUS": "Murder Row"
+      }
+    },
+    {
+      "id": 399,
+      "name": {
+        "enUS": "Ruby Life Pools"
+      }
+    },
+    {
+      "id": 250,
+      "name": {
+        "enUS": "Temple of Sethraliss"
+      }
+    },
+    {
+      "id": 584,
+      "name": {
+        "enUS": "The Blinding Vale"
+      }
+    },
+    {
+      "id": 585,
+      "name": {
+        "enUS": "Voidscar Arena"
+      }
+    }
+  ],
+  "season_slug": "season-mn-2",
+  "raids": [],
+  "raid_exclude": []
+}

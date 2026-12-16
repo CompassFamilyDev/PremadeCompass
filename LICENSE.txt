@@ -1,0 +1,18 @@
+PremadeCompass – World of Warcraft addon
+Copyright (c) 2026 CompassFamilyDev. All rights reserved.
+
+You may download, install and use this addon free of charge.
+
+Without prior written permission from the author you may not:
+  - redistribute this addon or parts of it, modified or unmodified,
+  - publish it on other websites or platforms,
+  - use its code or artwork in other projects.
+
+This does not apply to the third-party parts listed in CREDITS.md (realm data under the zlib license,
+flag images under the MIT license): those keep their own licenses, and their license texts
+(Data/LICENSE-LibRealmInfo.txt, Flags/LICENSE-flag-icons.txt) must stay with them.
+
+This addon is provided "as is", without warranty of any kind.
+
+World of Warcraft is a trademark of Blizzard Entertainment, Inc.
+This addon is not affiliated with or endorsed by Blizzard Entertainment.

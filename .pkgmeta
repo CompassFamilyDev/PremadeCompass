@@ -1,0 +1,13 @@
+package-as: PremadeCompass
+
+ignore:
+  - data
+  - tools
+  - README.md
+  - VERSION
+  - .version
+  - .pr-body.md
+
+manual-changelog:
+  filename: RELEASE_NOTES.md
+  markup-type: markdown
