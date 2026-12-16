@@ -13,6 +13,7 @@
 ## Notes-zhTW: 隊伍搜尋助手：過濾、國家旗幟、封鎖賣家與垃圾訊息。
 ## Author: CompassFamilyDev
 ## Version: 1.6.6
+## X-Curse-Project-ID: 1880059
 ## Category: CompassFamily
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/CompassFamilyDev/PremadeCompass
