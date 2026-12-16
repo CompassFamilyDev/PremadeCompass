@@ -39,6 +39,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Übersetzungen prüfen
+        run: python tools/check_locales.py
+
       - name: Season abgleichen (Dungeons, Raids)
         if: github.ref_type != 'tag'
         env:

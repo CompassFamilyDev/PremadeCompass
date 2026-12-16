@@ -4,7 +4,7 @@
 local ADDON, ns = ...
 local unpack = unpack or table.unpack
 
-local function T(en, de) return (GetLocale() == "deDE") and de or en end
+local L = ns.L
 
 -- Skin: same palette as the other CompassFamily add-ons
 local C = {
@@ -172,19 +172,19 @@ end
 local W = 488 -- usable page width
 
 local function BuildFilterPage(p)
-    Section(p, T("Show only groups …", "Nur Gruppen zeigen …"), 0)
-    Check(p, T("with a free slot for my role", "mit freiem Platz für meine Rolle"), "needMyRole", 0, -24)
-    Check(p, T("with required item level ≤ mine", "mit benötigtem ilvl ≤ meinem"), "ilvlOk", 0, -48)
-    Check(p, T("with voice chat", "mit Voice-Chat"), "needVoice", 0, -72)
-    Check(p, T("with auto-accept", "mit Auto-Annahme"), "autoAcceptOnly", 0, -96)
-    Check(p, T("hide full groups", "volle Gruppen ausblenden"), "hideFull", 244, -24)
-    Check(p, T("hide groups that declined me", "abgelehnte Gruppen ausblenden"), "hideDeclined", 244, -48)
+    Section(p, L["Show only groups …"], 0)
+    Check(p, L["with a free slot for my role"], "needMyRole", 0, -24)
+    Check(p, L["with required item level ≤ mine"], "ilvlOk", 0, -48)
+    Check(p, L["with voice chat"], "needVoice", 0, -72)
+    Check(p, L["with auto-accept"], "autoAcceptOnly", 0, -96)
+    Check(p, L["hide full groups"], "hideFull", 244, -24)
+    Check(p, L["hide groups that declined me"], "hideDeclined", 244, -48)
 
-    Section(p, T("Limits", "Grenzen"), -150)
-    Number(p, T("Min. M+ score (0 = off)", "Min. M+-Wertung (0 = aus)"), "minScore", 0, -172)
-    Number(p, T("Max. listing age in min. (0 = off)", "Max. Alter in Min. (0 = aus)"), "maxAge", 0, -200)
-    Cycle(p, T("Sorting", "Sortierung"), 0, -234, 230,
-        { default = T("default", "Standard"), newest = T("newest first", "neueste zuerst"), score = T("highest score", "höchste Wertung") },
+    Section(p, L["Limits"], -150)
+    Number(p, L["Min. M+ score (0 = off)"], "minScore", 0, -172)
+    Number(p, L["Max. listing age in min. (0 = off)"], "maxAge", 0, -200)
+    Cycle(p, L["Sorting"], 0, -234, 230,
+        { default = L["default"], newest = L["newest first"], score = L["highest score"] },
         { "default", "newest", "score" },
         function() return ns.db.sortMode end, function(v) ns.db.sortMode = v end)
 
@@ -192,17 +192,16 @@ end
 
 local blockRows = {}
 local function BuildSellerPage(p)
-    Section(p, T("Seller & spam", "Seller & Spam"), 0)
-    Check(p, T("hide blocked leaders", "geblockte Leiter ausblenden"), "hideBlocked", 0, -24)
-    Check(p, T("only the newest listing per leader (anti-spam)", "nur das neueste Listing pro Leiter (Anti-Spam)"), "dedupeLeader", 0, -48)
-    Check(p, T("hide playstyle \"Expert\"", "Spielstil \"Experte\" ausblenden"), "hideExpert", 0, -72)
-    Text(p, T("Group titles are hidden from add-ons by Blizzard, so sellers are blocked by leader: Shift+Alt+click on a group blocks (or unblocks) its leader.",
-              "Gruppentitel sind für Addons von Blizzard gesperrt, deshalb werden Seller über den Leiter geblockt: Shift+Alt+Klick auf eine Gruppe blockt (oder entblockt) ihren Leiter."),
+    Section(p, L["Seller & spam"], 0)
+    Check(p, L["hide blocked leaders"], "hideBlocked", 0, -24)
+    Check(p, L["only the newest listing per leader (anti-spam)"], "dedupeLeader", 0, -48)
+    Check(p, L["hide playstyle \"Expert\""], "hideExpert", 0, -72)
+    Text(p, L["Group titles are hidden from add-ons by Blizzard, so sellers are blocked by leader: Shift+Alt+click on a group blocks (or unblocks) its leader."],
         0, -102, C.dim, W, "GameFontDisableSmall")
 
-    Section(p, T("Blocked leaders", "Geblockte Leiter"), -150)
+    Section(p, L["Blocked leaders"], -150)
     p.blockCount = Text(p, "", 130, -150, C.dim, nil, "GameFontDisableSmall")
-    local clear = FlatButton(p, T("Clear all", "Alle entfernen"), 110, 20)
+    local clear = FlatButton(p, L["Clear all"], 110, 20)
     clear:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -146)
     clear:SetScript("OnClick", function() wipe(ns.db.blocked); ns.OnSettingChanged() end)
 
@@ -229,8 +228,8 @@ local function BuildSellerPage(p)
             r:SetShown(names[i] ~= nil)
             if names[i] then r.label:SetText(names[i]) end
         end
-        p.more:SetText(#names > 7 and string.format(T("… and %d more (/pc list)", "… und %d weitere (/pc list)"), #names - 7) or
-            (#names == 0 and T("Nobody blocked yet.", "Noch niemand geblockt.") or ""))
+        p.more:SetText(#names > 7 and string.format(L["… and %d more (/pc list)"], #names - 7) or
+            (#names == 0 and L["Nobody blocked yet."] or ""))
     end
 end
 
@@ -248,32 +247,31 @@ local function LangGrid(p, y0, dbKey)
 end
 
 local function BuildFlagsPage(p)
-    Section(p, T("Show flags", "Flaggen anzeigen"), 0)
-    Check(p, T("in the group list", "in der Gruppenliste"), "flagList", 0, -24)
-    Check(p, T("in the group tooltip", "im Gruppen-Tooltip"), "flagTooltip", 0, -48)
-    Check(p, T("for applicants", "bei Bewerbern"), "flagApplicants", 0, -72)
-    Check(p, T("in player tooltips", "in Spieler-Tooltips"), "flagUnit", 0, -96)
-    Check(p, T("country name in tooltip", "Ländername im Tooltip"), "flagName", 236, -24)
-    Check(p, T("US time zone in tooltip", "US-Zeitzone im Tooltip"), "flagTimezone", 236, -48)
-    Check(p, T("only foreign languages", "nur fremde Sprachen"), "flagForeignOnly", 236, -72)
-    Cycle(p, T("Region", "Region"), 236, -94, 220,
-        { auto = "auto", europe = "Europe", america = "America/Oceania" }, { "auto", "europe", "america" },
+    Section(p, L["Show flags"], 0)
+    Check(p, L["in the group list"], "flagList", 0, -24)
+    Check(p, L["in the group tooltip"], "flagTooltip", 0, -48)
+    Check(p, L["for applicants"], "flagApplicants", 0, -72)
+    Check(p, L["in player tooltips"], "flagUnit", 0, -96)
+    Check(p, L["country name in tooltip"], "flagName", 236, -24)
+    Check(p, L["US time zone in tooltip"], "flagTimezone", 236, -48)
+    Check(p, L["only foreign languages"], "flagForeignOnly", 236, -72)
+    Cycle(p, L["Region"], 236, -94, 220,
+        { auto = "auto", europe = L["Europe"], america = L["America/Oceania"] }, { "auto", "europe", "america" },
         function() return ns.db.region end, function(v) ns.db.region = v end)
 
-    Section(p, T("Hide leaders speaking …", "Leiter ausblenden, die … sprechen"), -140)
+    Section(p, L["Hide leaders speaking …"], -140)
     LangGrid(p, -166, "hiddenLangs")
 end
 
 local function BuildApplicantsPage(p)
-    Section(p, T("Applicants to my group", "Bewerber für meine Gruppe"), 0)
-    Cycle(p, T("Unwanted languages", "Unerwünschte Sprachen"), 0, -24, 300,
-        { off = T("off", "aus"), hide = T("hide", "ausblenden"), decline = T("decline automatically", "automatisch ablehnen") },
+    Section(p, L["Applicants to my group"], 0)
+    Cycle(p, L["Unwanted languages"], 0, -24, 300,
+        { off = L["off"], hide = L["hide"], decline = L["decline automatically"] },
         { "off", "hide", "decline" },
         function() return ns.db.appMode end, function(v) ns.db.appMode = v end)
-    Text(p, T("Applies only to open applications. \"hide\" just removes them from your list; \"decline\" declines them for you.",
-              "Gilt nur für offene Bewerbungen. \"ausblenden\" nimmt sie nur aus deiner Liste; \"ablehnen\" lehnt sie für dich ab."),
+    Text(p, L["Applies only to open applications. \"hide\" just removes them from your list; \"decline\" declines them for you."],
         0, -54, C.dim, W, "GameFontDisableSmall")
-    Section(p, T("Applicants speaking …", "Bewerber, die … sprechen"), -90)
+    Section(p, L["Applicants speaking …"], -90)
     LangGrid(p, -116, "appHiddenLangs")
 end
 
@@ -326,27 +324,23 @@ local function BuildContentPage(p)
     local bBox = CreateFrame("Frame", nil, p)
     bBox:SetPoint("TOPLEFT", rBox, "BOTTOMLEFT", 0, -10); bBox:SetSize(W, 140)
 
-    Section(dBox, T("Mythic+ dungeons of the season", "Mythic+-Dungeons der Season"), 0)
-    Text(dBox, T("Only the ticked dungeons are shown, whatever the difficulty. Nothing ticked = all dungeons.",
-                 "Es werden nur die angehakten Dungeons gezeigt, egal welche Schwierigkeit. Nichts angehakt = alle Dungeons."),
+    Section(dBox, L["Mythic+ dungeons of the season"], 0)
+    Text(dBox, L["Only the ticked dungeons are shown, whatever the difficulty. Nothing ticked = all dungeons."],
         0, -20, C.dim, W, "GameFontDisableSmall")
     dungeonChecks = DynChecks(dBox, 12, -44)
-    dBox.empty = Text(dBox, T("No season dungeons found – open the dungeon search once and come back.",
-                              "Keine Season-Dungeons gefunden – einmal die Dungeonsuche öffnen und wiederkommen."),
+    dBox.empty = Text(dBox, L["No season dungeons found – open the dungeon search once and come back."],
         0, -44, C.dim, W, "GameFontDisableSmall")
 
-    Section(rBox, T("Raids of the season", "Schlachtzüge der Season"), 0)
+    Section(rBox, L["Raids of the season"], 0)
     raidChecks = DynChecks(rBox, 6, -24)
-    rBox.empty = Text(rBox, T("No current raids found – open the raid search once and come back.",
-                              "Keine aktuellen Raids gefunden – einmal die Schlachtzugsuche öffnen und wiederkommen."),
+    rBox.empty = Text(rBox, L["No current raids found – open the raid search once and come back."],
         0, -24, C.dim, W, "GameFontDisableSmall")
 
-    Section(bBox, T("Bosses already killed (raids)", "Bereits besiegte Bosse (Raids)"), 0)
-    Check(bBox, T("fresh ID only (0 bosses killed)", "nur frische ID (0 Bosse besiegt)"), "bossFresh", 0, -24)
-    Number(bBox, T("at least this many bosses (0 = any)", "mindestens so viele Bosse (0 = egal)"), "bossMin", 0, -52, 270)
-    Number(bBox, T("at most this many bosses (0 = any)", "höchstens so viele Bosse (0 = egal)"), "bossMax", 0, -80, 270)
-    Text(bBox, T("Example: min 1, max 3 shows groups that have killed 1 to 3 bosses.",
-                 "Beispiel: mindestens 1, höchstens 3 zeigt Gruppen mit 1 bis 3 besiegten Bossen."),
+    Section(bBox, L["Bosses already killed (raids)"], 0)
+    Check(bBox, L["fresh ID only (0 bosses killed)"], "bossFresh", 0, -24)
+    Number(bBox, L["at least this many bosses (0 = any)"], "bossMin", 0, -52, 270)
+    Number(bBox, L["at most this many bosses (0 = any)"], "bossMax", 0, -80, 270)
+    Text(bBox, L["Example: min 1, max 3 shows groups that have killed 1 to 3 bosses."],
         0, -112, C.dim, W, "GameFontDisableSmall")
 
     p:SetScript("OnShow", function()
@@ -367,11 +361,11 @@ local function BuildContentPage(p)
 end
 
 local TABS = {
-    { key = "filter", label = T("Filter", "Filter"),   build = BuildFilterPage },
-    { key = "seller", label = T("Seller", "Seller"),   build = BuildSellerPage },
-    { key = "flags",  label = T("Flags", "Flaggen"),   build = BuildFlagsPage },
-    { key = "apps",   label = T("Applicants", "Bewerber"), build = BuildApplicantsPage },
-    { key = "content", label = T("Content", "Inhalte"), build = BuildContentPage },
+    { key = "filter", label = L["Filter"],   build = BuildFilterPage },
+    { key = "seller", label = L["Seller"],   build = BuildSellerPage },
+    { key = "flags",  label = L["Flags"],   build = BuildFlagsPage },
+    { key = "apps",   label = L["Applicants"], build = BuildApplicantsPage },
+    { key = "content", label = L["Content"], build = BuildContentPage },
 }
 
 local function SelectTab(key)
@@ -439,7 +433,7 @@ local function Build()
     st:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
     local sl = sw:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     sl:SetPoint("LEFT", sw, "RIGHT", 6, 0)
-    sl:SetText(T("Filter active", "Filter aktiv"))
+    sl:SetText(L["Filter active"])
     sw:SetScript("OnClick", function(self) ns.db.filterEnabled = self:GetChecked() and true or false; ns.OnSettingChanged() end)
     refreshers[#refreshers + 1] = function() sw:SetChecked(ns.db.filterEnabled) end
 
@@ -505,7 +499,7 @@ function ns.UpdateStatus()
         btn.label:SetText(string.format("PremadeCompass  |cff55a0ff%d|r/%d", s.after or 0, s.before or 0))
         btn.label:SetTextColor(unpack(C.text))
     else
-        btn.label:SetText("PremadeCompass  " .. T("off", "aus"))
+        btn.label:SetText("PremadeCompass  " .. L["off"])
         btn.label:SetTextColor(unpack(C.dim))
     end
     btn:SetWidth(math.max(90, btn.label:GetStringWidth() + 18))
@@ -538,10 +532,10 @@ local function CreateButton()
         self.bg:SetColorTexture(unpack(C.hover))
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:AddLine("PremadeCompass")
-        GameTooltip:AddLine(T("Left click: settings", "Linksklick: Einstellungen"), 1, 1, 1)
-        GameTooltip:AddLine(T("Right click: filter on/off", "Rechtsklick: Filter an/aus"), 1, 1, 1)
+        GameTooltip:AddLine(L["Left click: settings"], 1, 1, 1)
+        GameTooltip:AddLine(L["Right click: filter on/off"], 1, 1, 1)
         local s = ns.stats
-        GameTooltip:AddLine(string.format(T("Hidden: %d blocked, %d duplicates", "Ausgeblendet: %d geblockt, %d doppelt"),
+        GameTooltip:AddLine(string.format(L["Hidden: %d blocked, %d duplicates"],
             s.blocked or 0, s.spam or 0), 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)

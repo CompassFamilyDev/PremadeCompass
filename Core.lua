@@ -4,6 +4,7 @@
 -- Third-party data/images keep their own licenses, see CREDITS.md.
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
+local L = ns.L
 _G.PremadeCompass = ns
 
 ns.defaults = {
@@ -137,13 +138,13 @@ SlashCmdList["PREMADECOMPASS"] = function(msg)
     if cmd == "" or cmd == "config" then
         if ns.ToggleConfig then ns.ToggleConfig() end
     elseif cmd == "block" and arg ~= "" then
-        db.blocked[arg] = true; ns.Print("blocked:", arg); ns.OnSettingChanged()
+        db.blocked[arg] = true; ns.Print(L["blocked:"], arg); ns.OnSettingChanged()
     elseif cmd == "unblock" and arg ~= "" then
-        db.blocked[arg] = nil; ns.Print("unblocked:", arg); ns.OnSettingChanged()
+        db.blocked[arg] = nil; ns.Print(L["unblocked:"], arg); ns.OnSettingChanged()
     elseif cmd == "list" then
         local n = 0
         for k in pairs(db.blocked) do ns.Print(k); n = n + 1 end
-        ns.Print(n, "blocked leaders")
+        ns.Print(n, L["blocked leaders"])
     elseif cmd == "region" then
         arg = arg:lower()
         if arg == "eu" then arg = "europe" elseif arg == "us" then arg = "america" end
@@ -159,10 +160,10 @@ SlashCmdList["PREMADECOMPASS"] = function(msg)
     elseif cmd == "off" or cmd == "on" then
         db.filterEnabled = (cmd == "on"); ns.Print("filter", cmd); ns.OnSettingChanged()
     else
-        ns.Print("/pc  – open settings (also /premadecompass, /ph)")
-        ns.Print("/pc on|off  – filter on/off")
-        ns.Print("/pc block <Name-Realm> | unblock <Name-Realm> | list")
-        ns.Print("/pc region auto|eu|us")
+        ns.Print(L["/pc  – open settings (also /premadecompass, /ph)"])
+        ns.Print(L["/pc on|off  – filter on/off"])
+        ns.Print(L["/pc block <Name-Realm> | unblock <Name-Realm> | list"])
+        ns.Print(L["/pc region auto|eu|us"])
     end
 end
 

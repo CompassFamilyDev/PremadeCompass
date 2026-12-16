@@ -1,8 +1,12 @@
 # PremadeCompass Changelog
 
-## v1.6.4 (2026-12-16)
+## v1.6.6
 
-- Small improvements and fixes / Kleine Verbesserungen und Fehlerbehebungen
+New logo and in-game icon. / Neues Logo und Spiel-Icon.
+
+## v1.6.5
+
+All WoW client languages. / Alle WoW-Client-Sprachen.
 
 ## v1.6.3
 

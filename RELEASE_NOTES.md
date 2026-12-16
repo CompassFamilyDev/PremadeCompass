@@ -1,3 +1,3 @@
-# PremadeCompass v1.6.4
+# PremadeCompass v1.6.6
 
-- Small improvements and fixes / Kleine Verbesserungen und Fehlerbehebungen
+- New logo and in-game icon / Neues Logo und Spiel-Icon

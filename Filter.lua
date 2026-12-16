@@ -5,6 +5,7 @@
 -- the seller filter uses a leader block list, one-listing-per-leader, etc.
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
+local L = ns.L
 
 local raw = {}                 -- unfiltered result ids of the last search
 ns.stats = { before = 0, after = 0, blocked = 0, spam = 0, activity = 0, full = 0 }
@@ -245,10 +246,10 @@ local function OnEntryClick(self)
     local db = ns.db
     if db.blocked[leader] then
         db.blocked[leader] = nil
-        ns.Print("unblocked:", leader)
+        ns.Print(L["unblocked:"], leader)
     else
         db.blocked[leader] = true
-        ns.Print("blocked:", leader)
+        ns.Print(L["blocked:"], leader)
     end
     ns.OnSettingChanged()
 end

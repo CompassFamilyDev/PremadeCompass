@@ -2,6 +2,7 @@
 -- PremadeCompass - flags (list, tooltips, applicants, unit tooltips)
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
+local L = ns.L
 
 local ICON_PATH = "|TInterface\\AddOns\\PremadeCompass\\Flags\\"
 local ICON_SIZE = ":9:12|t"
@@ -125,9 +126,9 @@ local function OnSearchTooltip(tooltip, resultID)
         end
     end
     if db.blocked[leader] then
-        tooltip:AddLine("|cffff4040[PremadeCompass] leader is blocked|r")
+        tooltip:AddLine("|cffff4040[PremadeCompass] " .. L["leader is blocked"] .. "|r")
     end
-    tooltip:AddLine("|cff999999Shift+Alt+click: block / unblock leader|r")
+    tooltip:AddLine("|cff999999" .. L["Shift+Alt+click: block / unblock leader"] .. "|r")
     tooltip:Show()
 end
 

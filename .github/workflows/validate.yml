@@ -4,7 +4,7 @@ name: Prüfen
 # so a typo never reaches a release.
 on:
   pull_request:
-    paths: ["data/**"]
+    paths: ["data/**", "Locales/**", "*.lua"]
 
 jobs:
   validate:
@@ -16,3 +16,5 @@ jobs:
           python-version: "3.12"
       - name: Season-Daten
         run: python tools/build_data.py
+      - name: Übersetzungen
+        run: python tools/check_locales.py

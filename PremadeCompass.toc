@@ -2,15 +2,34 @@
 ## Title: PremadeCompass
 ## Notes: Premade group finder helper: filters, country flags, seller/spam blocking.
 ## Notes-deDE: Gruppensuche-Helfer: Filter, Landesflaggen und Seller-/Spam-Blocker.
+## Notes-frFR: Assistant de recherche de groupe : filtres, drapeaux des pays, blocage des vendeurs/spam.
+## Notes-esES: Ayudante del buscador de grupos: filtros, banderas de países y bloqueo de vendedores/spam.
+## Notes-esMX: Ayudante del buscador de grupos: filtros, banderas de países y bloqueo de vendedores/spam.
+## Notes-itIT: Assistente per la ricerca gruppi: filtri, bandiere dei paesi e blocco di venditori/spam.
+## Notes-ptBR: Auxiliar do localizador de grupos: filtros, bandeiras de países e bloqueio de vendedores/spam.
+## Notes-ruRU: Помощник поиска групп: фильтры, флаги стран, блокировка продавцов и спама.
+## Notes-koKR: 그룹 찾기 도우미: 필터, 국기 표시, 판매자/스팸 차단.
+## Notes-zhCN: 队伍查找助手：过滤、国家旗帜、屏蔽卖家和垃圾信息。
+## Notes-zhTW: 隊伍搜尋助手：過濾、國家旗幟、封鎖賣家與垃圾訊息。
 ## Author: CompassFamilyDev
-## Version: 1.6.4
+## Version: 1.6.6
 ## Category: CompassFamily
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/CompassFamilyDev/PremadeCompass
 ## SavedVariables: PremadeCompassDB, AusguckDB, PremadeHubDB
-## IconTexture: Interface\AddOns\PremadeCompass\Flags\german
+## IconTexture: Interface\AddOns\PremadeCompass\icon
 ## AddonCompartmentFunc: PremadeCompass_Toggle
 
+Locales\enUS.lua
+Locales\deDE.lua
+Locales\frFR.lua
+Locales\esES.lua
+Locales\itIT.lua
+Locales\ptBR.lua
+Locales\ruRU.lua
+Locales\koKR.lua
+Locales\zhCN.lua
+Locales\zhTW.lua
 SeasonData.lua
 RealmData\realms.lua
 RealmData\names.lua
