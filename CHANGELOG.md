@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.1.1 (2026-12-17)
+
+- Block leaders with Shift+Alt+click in the EllesmereUI list / Leiter-Block per Umschalt+Alt+Klick in der EllesmereUI-Liste
+
 ## v1.1.0 (2026-12-17)
 
 - Work with EllesmereUI Group Finder, applicant filter fix, remove third-party credits / Funktioniert mit EllesmereUI-Gruppensuche, Bewerber-Filter korrigiert, Fremd-Credits entfernt
