@@ -130,7 +130,7 @@ end
 -- /pc applicants: shows how each applicant is judged, for troubleshooting
 function ns.DebugApplicants()
     local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
-    local ids = C_LFGList.GetApplicants and C_LFGList.GetApplicants() or {}
+    local ids = (ns.RawGetApplicants or C_LFGList.GetApplicants or function() return {} end)() or {}
     ns.Print("mode:", ns.db.appMode, "restricted:", tostring(ns.IsRestricted()), "list size:",
         viewer and type(viewer.applicants) == "table" and #viewer.applicants or "n/a", "api size:", #ids)
     for _, id in ipairs(ids) do
@@ -144,8 +144,44 @@ function ns.DebugApplicants()
     end
 end
 
+-- Replacement group finder lists (EllesmereUI) build their applicant list straight from C_LFGList.GetApplicants()
+-- and hide Blizzard's rows, so nothing done to Blizzard's rows reaches the player. Only when such an addon is loaded
+-- the API call itself hands back the list without the unwanted applicants. Anything unexpected (secret values,
+-- restricted state, no table) returns the original result untouched.
+local function InstallApplicantsApiFilter()
+    if ns.RawGetApplicants or not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIGroupFinder")) then return end
+    local raw = C_LFGList and C_LFGList.GetApplicants
+    if type(raw) ~= "function" then return end
+    ns.RawGetApplicants = raw
+    C_LFGList.GetApplicants = function(...)
+        local ids = raw(...)
+        local db = ns.db
+        if type(ids) ~= "table" or not db or db.appMode == "off" or not ns.AccessibleTable(ids) then return ids end
+        if ns.IsRestricted() then return ids end
+        local ok, out = pcall(function()
+            local keep = {}
+            for _, id in ipairs(ids) do
+                if type(id) ~= "number" then return ids end
+                if IsUnwanted(id) then
+                    if db.appMode == "decline" and not declined[id] then
+                        declined[id] = true
+                        C_LFGList.DeclineApplicant(id)
+                    end
+                else
+                    keep[#keep + 1] = id
+                end
+            end
+            return keep
+        end)
+        if ok and type(out) == "table" then return out end
+        return ids
+    end
+    ns.Debug("applicant list: EllesmereUI Group Finder detected, C_LFGList.GetApplicants filtered")
+end
+
 -- re-run after a setting change
 function ns.RefreshApplicants()
+    if ns.RawGetApplicants and C_LFGList.RefreshApplicants then pcall(C_LFGList.RefreshApplicants) end
     local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
     if viewer and (not viewer.IsVisible or viewer:IsVisible()) and LFGListApplicationViewer_UpdateResultList then
         LFGListApplicationViewer_UpdateResultList(viewer)
@@ -156,6 +192,7 @@ function ns.RefreshApplicants()
 end
 
 ns.OnReady(function()
+    InstallApplicantsApiFilter()
     if not (LFGListApplicationViewer_UpdateResultList and LFGListApplicationViewer_UpdateResults) then
         ns.Debug("applicant viewer functions not found - applicant filter disabled")
         return
