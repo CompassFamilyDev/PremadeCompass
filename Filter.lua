@@ -239,9 +239,10 @@ local function OnUpdateResultList(panel)
 end
 
 -- Shift+Alt+click toggles the block state of a leader
-local function OnEntryClick(self)
-    if not (IsShiftKeyDown() and IsAltKeyDown()) then return end
-    local leader = ns.LeaderOf(self.resultID)
+local handledAt -- time of the last click done through Blizzard's row (so the fallback below skips it)
+
+local function ToggleBlock(resultID)
+    local leader = ns.LeaderOf(resultID)
     if not leader then return end
     local db = ns.db
     if db.blocked[leader] then
@@ -254,7 +255,44 @@ local function OnEntryClick(self)
     ns.OnSettingChanged()
 end
 
+local function OnEntryClick(self)
+    if not (IsShiftKeyDown() and IsAltKeyDown()) then return end
+    handledAt = GetTime()
+    ToggleBlock(self.resultID)
+end
+
+-- Replacement group lists (EllesmereUI Group Finder) draw their own rows and never call Blizzard's click handler.
+-- Their rows carry the search result ID, so a Shift+Alt mouse release over such a row blocks its leader as well.
+local function MouseFrame()
+    if GetMouseFoci then
+        local t = GetMouseFoci()
+        return type(t) == "table" and t[1] or nil
+    end
+    return GetMouseFocus and GetMouseFocus() or nil
+end
+
+local function SetupReplacementListClicks()
+    if not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIGroupFinder")) then return end
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("GLOBAL_MOUSE_UP")
+    f:SetScript("OnEvent", ns.Safe(function(_, _, button)
+        if button ~= "LeftButton" or not (IsShiftKeyDown() and IsAltKeyDown()) then return end
+        local t0 = GetTime()
+        C_Timer.After(0, function()
+            if handledAt == t0 or (handledAt and math.abs(handledAt - t0) < 0.05) then return end
+            local fr = MouseFrame()
+            for _ = 1, 3 do
+                if not fr then return end
+                local id = type(fr) == "table" and fr.resultID
+                if type(id) == "number" then handledAt = GetTime(); ToggleBlock(id); return end
+                fr = fr.GetParent and fr:GetParent() or nil
+            end
+        end)
+    end))
+end
+
 ns.OnReady(function()
+    SetupReplacementListClicks()
     hooksecurefunc("LFGListSearchPanel_UpdateResultList", ns.Safe(OnUpdateResultList))
     if LFGListSearchEntry_OnClick then
         hooksecurefunc("LFGListSearchEntry_OnClick", ns.Safe(OnEntryClick))
