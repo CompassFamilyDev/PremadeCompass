@@ -16,6 +16,33 @@ local function MyRole()
     return spec and GetSpecializationRole(spec) or nil
 end
 
+-- roles I need places for: my whole party (e.g. 1 tank + 1 dps), or just my own role when solo
+local function PartyRoles()
+    local need = { TANK = 0, HEALER = 0, DAMAGER = 0 }
+    local mine = MyRole()
+    if IsInGroup() then
+        local prefix, n = "party", GetNumSubgroupMembers()
+        if IsInRaid() then prefix, n = "raid", GetNumGroupMembers() end
+        local total = 1
+        for i = 1, n do
+            local unit = prefix .. i
+            if UnitExists(unit) and not UnitIsUnit(unit, "player") then
+                local r = UnitGroupRolesAssigned(unit)
+                if need[r] then need[r] = need[r] + 1 end
+                total = total + 1
+            end
+        end
+        local me = UnitGroupRolesAssigned("player")
+        if not need[me] then me = mine end
+        if need[me] then need[me] = need[me] + 1 end
+    elseif mine and need[mine] then
+        need[mine] = 1
+    else
+        return nil
+    end
+    return need
+end
+
 local ROLE_REMAINING = { TANK = "TANK_REMAINING", HEALER = "HEALER_REMAINING", DAMAGER = "DAMAGER_REMAINING" }
 
 local DECLINED_STATES = { declined = true, declined_delisted = true, declined_full = true }
@@ -163,9 +190,13 @@ local function ShouldKeep(resultID, info, ctx)
     if db.needVoice and (info.voiceChat == nil or info.voiceChat == "") then return false end
     if db.autoAcceptOnly and not info.autoAccept then return false end
     if db.ilvlOk and (info.requiredItemLevel or 0) > ctx.myIlvl then return false end
-    if db.needMyRole and ctx.role then
+    if db.needMyRole and ctx.need then
         local counts = C_LFGList.GetSearchResultMemberCounts(resultID)
-        if counts and (counts[ROLE_REMAINING[ctx.role]] or 0) <= 0 then return false end
+        if ns.AccessibleTable(counts) then
+            for role, n in pairs(ctx.need) do
+                if n > 0 and (counts[ROLE_REMAINING[role]] or 0) < n then return false end
+            end
+        end
     end
     if next(c.hiddenLangs) and leaderOk then
         local lang = ns.LanguageOf(leader)
@@ -187,6 +218,7 @@ local function FilterList(list)
     local db = ns.db
     local ctx = {
         role = MyRole(),
+        need = PartyRoles(),
         myIlvl = select(2, GetAverageItemLevel()) or 0,
         newestByLeader = {},
         stats = { blocked = 0, spam = 0, activity = 0, full = 0 },
@@ -355,6 +387,8 @@ end
 ns.OnReady(function()
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+    ev:RegisterEvent("GROUP_ROSTER_UPDATE")
+    ev:RegisterEvent("PLAYER_ROLES_ASSIGNED")
     ev:SetScript("OnEvent", ns.Safe(QueueRefilter))
     SetupReplacementListClicks()
     hooksecurefunc("LFGListSearchPanel_UpdateResultList", ns.Safe(OnUpdateResultList))

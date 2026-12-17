@@ -432,9 +432,47 @@ local function FillChecks(pool, entries, isOn, setOn)
     return math.ceil(math.min(#entries, #pool) / 2)
 end
 
+-- refresh button inside the settings: a secure click on Blizzard's own refresh button
+-- (Search() is protected, so addon code must not call it)
+local function RefreshButton(page)
+    local rb = CreateFrame("Button", nil, page, "SecureActionButtonTemplate")
+    rb:SetSize(W, 24)
+    rb:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 0, 8)
+    Flat(rb, C.panel, C.hover)
+    EdgeColor(rb, C.accent)
+    rb.label = rb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rb.label:SetPoint("CENTER")
+    rb.label:SetText(L["Refresh the list now"])
+    rb:RegisterForClicks("AnyUp")
+    rb:SetAttribute("useOnKeyDown", false)
+    -- only usable while a result list is open (otherwise Blizzard's search has no category to search)
+    local usable
+    local function bind()
+        local sp = LFGListFrame and LFGListFrame.SearchPanel
+        local ok = sp and sp.RefreshButton and sp:IsVisible() and sp.categoryID and sp.filters ~= nil and true or false
+        if ok ~= usable and not InCombatLockdown() then
+            usable = ok
+            rb:SetAttribute("type", ok and "click" or nil)
+            rb:SetAttribute("clickbutton", ok and sp.RefreshButton or nil)
+            rb:SetAlpha(ok and 1 or 0.45)
+        end
+    end
+    bind()
+    rb:HookScript("OnShow", bind)
+    local acc = 0
+    rb:SetScript("OnUpdate", function(_, dt)
+        acc = acc + dt
+        if acc > 0.3 then acc = 0; bind() end
+    end)
+    rb:SetScript("OnEnter", function(self) self.bg:SetColorTexture(unpack(C.hover)) end)
+    rb:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(C.panel)) end)
+    return rb
+end
+
 local dungeonChecks, raidChecks = {}, {}
 
 local function BuildDungeonsPage(p)
+    RefreshButton(p)
     local dBox = CreateFrame("Frame", nil, p)
     dBox:SetPoint("TOPLEFT", 0, 0); dBox:SetSize(W, 60)
     Section(dBox, L["Mythic+ dungeons of the season"], 0)
@@ -462,6 +500,7 @@ local function BuildDungeonsPage(p)
 end
 
 local function BuildRaidsPage(p)
+    RefreshButton(p)
     local rBox = CreateFrame("Frame", nil, p)
     rBox:SetPoint("TOPLEFT", 0, 0); rBox:SetSize(W, 60)
     Section(rBox, L["Raids of the season"], 0)
@@ -516,7 +555,7 @@ end
 
 local function Build()
     frame = CreateFrame("Frame", "PremadeCompassConfig", UIParent)
-    frame:SetSize(520, 612)
+    frame:SetSize(520, 650)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetMovable(true)
@@ -596,7 +635,7 @@ local function Build()
 
     for _, t in ipairs(TABS) do
         local p = CreateFrame("Frame", nil, frame)
-        p:SetPoint("TOPLEFT", 16, -76)
+        p:SetPoint("TOPLEFT", 16, t.key == "general" and -76 or -108) -- list tabs leave room for the refresh button
         p:SetPoint("BOTTOMRIGHT", -16, 14)
         p:Hide()
         pages[t.key] = p
@@ -700,11 +739,23 @@ local function CreateButton()
     end)
     btn:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(C.header)); GameTooltip:Hide() end)
     ns.UpdateStatus()
+
 end
 
 ns.OnReady(function()
     local function later() C_Timer.After(0, FollowGroupFinder) end
+    -- close the settings again when the group finder goes away (only with "open together")
+    local function closeWith()
+        C_Timer.After(0, function()
+            if ns.db and ns.db.autoOpen and frame and frame:IsShown()
+                and not (LFGListFrame and LFGListFrame:IsVisible()) then
+                frame:Hide()
+            end
+        end)
+    end
     pcall(function()
+        if LFGListFrame then LFGListFrame:HookScript("OnHide", closeWith) end
+        if PVEFrame then PVEFrame:HookScript("OnHide", closeWith) end
         if LFGListFrame then
             LFGListFrame:HookScript("OnShow", later)
             local sp = LFGListFrame.SearchPanel
