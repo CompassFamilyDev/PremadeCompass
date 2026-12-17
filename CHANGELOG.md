@@ -1,5 +1,10 @@
 # PremadeCompass Changelog
 
+## v1.0.3 (2026-12-17)
+
+- realm
+- version
+
 ## v1.0.2 (2026-12-17)
 
 - workflow
