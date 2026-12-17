@@ -11,6 +11,7 @@ import json
 import os
 import pathlib
 import sys
+import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -65,7 +66,7 @@ def fetch_region(region, tok):
     out = []
     for r in index.get("realms", []):
         # no "locale" parameter: "name" then holds the realm name in every language (Russian realms show up in Cyrillic)
-        rec = api(region, f"/data/wow/realm/{r['slug']}?namespace={ns}", tok)
+        rec = api(region, f"/data/wow/realm/{urllib.parse.quote(r['slug'], safe='')}?namespace={ns}", tok)
         out.append(rec)
     return out
 
