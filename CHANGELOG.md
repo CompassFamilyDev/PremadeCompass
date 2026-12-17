@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.0.4 (2026-12-17)
+
+- season
+
 ## v1.0.3 (2026-12-17)
 
 - realm

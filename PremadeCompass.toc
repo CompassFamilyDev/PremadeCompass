@@ -12,7 +12,7 @@
 ## Notes-zhCN: 队伍查找助手：过滤、国家旗帜、屏蔽卖家和垃圾信息。
 ## Notes-zhTW: 隊伍搜尋助手：過濾、國家旗幟、封鎖賣家與垃圾訊息。
 ## Author: CompassFamilyDev
-## Version: 1.0.3
+## Version: 1.0.4
 ## X-Curse-Project-ID: 1880059
 ## Category: CompassFamily
 ## X-License: All Rights Reserved
