@@ -39,3 +39,4 @@ Flags.lua
 Filter.lua
 Applicants.lua
 UI.lua
+Minimap.lua

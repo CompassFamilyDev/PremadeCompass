@@ -1,6 +1,6 @@
 -------------------------------------------------------------------------------
 -- PremadeCompass - core: namespace, saved variables, helpers, slash commands
--- Copyright (c) 2026 CompassFamilyDev. All rights reserved (see LICENSE.txt).
+-- Copyright (c) 2026 CompassFamilyDev. All rights reserved (see LICENSE).
 -- Third-party data/images keep their own licenses, see CREDITS.md.
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
@@ -23,6 +23,8 @@ ns.defaults = {
     hideBlocked     = true,   -- hide leaders from the block list
     dedupeLeader    = false,  -- only keep the newest listing per leader (anti spam)
     hideFull        = true,   -- hide groups that are already full
+    minimapShow     = true,   -- minimap button
+    minimapAngle    = 215,
     hideDeclined    = true,   -- hide groups that declined me
     hideExpert      = false,  -- hide groups with playstyle "Expert / Carry"
     needMyRole      = false,  -- only groups with a free slot for my role
@@ -96,6 +98,7 @@ function ns.OnSettingChanged() -- called by the UI after every change
     if ns.RefreshList then ns.RefreshList() end
     if ns.RefreshApplicants then ns.RefreshApplicants() end
     if ns.RefreshUI then ns.RefreshUI() end
+    if ns.UpdateMinimap then ns.UpdateMinimap() end
 end
 
 -- Modules register init functions here; they run once the saved variables are
@@ -153,6 +156,10 @@ SlashCmdList["PREMADECOMPASS"] = function(msg)
         else
             ns.Print("/pc region auto|eu|us")
         end
+    elseif cmd == "minimap" then
+        db.minimapShow = not db.minimapShow; ns.OnSettingChanged()
+    elseif cmd == "applicants" then
+        if ns.DebugApplicants then ns.DebugApplicants() end
     elseif cmd == "raids" then
         if ns.DebugRaids then ns.DebugRaids() end
     elseif cmd == "debug" then

@@ -72,3 +72,5 @@ L["/pc on|off  – filter on/off"] = "/pc on|off  – фильтр вкл./вы�
 L["/pc block <Name-Realm> | unblock <Name-Realm> | list"] = "/pc block <Имя-Сервер> | unblock <Имя-Сервер> | list"
 L["Europe"] = "Европа"
 L["America/Oceania"] = "Америка/Океания"
+L["Show minimap button"] = "Показывать кнопку у миникарты"
+L["Drag: move button"] = "Перетащить: переместить кнопку"

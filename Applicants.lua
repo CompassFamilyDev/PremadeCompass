@@ -18,12 +18,78 @@ local function IsUnwanted(applicantID)
     return lang ~= nil and db.appHiddenLangs[lang] == true
 end
 
-local function OnUpdateResultList(viewer)
-    local db = ns.db
-    if db.appMode == "off" or type(viewer.applicants) ~= "table" then return end
-    if ns.IsRestricted() then return end
+-- Second safety net, independent of the list/redraw logic: every applicant row that Blizzard draws is
+-- made invisible (alpha 0, no mouse) if its applicant is unwanted, and restored otherwise (rows are reused).
+local function FindRow(frame, applicantID)
+    local p = frame
+    for _ = 1, 4 do
+        if not p then break end
+        if p.applicantID == applicantID then return p end
+        p = p.GetParent and p:GetParent() or nil
+    end
+    return frame -- fallback: direct parent of the member frame
+end
 
+local function HideRow(row, applicantID)
+    local db = ns.db
+    local hide = db and db.appMode ~= "off" and not ns.IsRestricted() and IsUnwanted(applicantID)
+    row:SetAlpha(hide and 0 or 1)
+    if row.EnableMouse then row:EnableMouse(not hide) end
+    if hide and db.appMode == "decline" and not declined[applicantID] then
+        declined[applicantID] = true
+        C_LFGList.DeclineApplicant(applicantID)
+    end
+    return hide
+end
+
+function ns.RowFilter(member, applicantID)
+    local frame = member and member.GetParent and member:GetParent()
+    if not frame then return end
+    local row = FindRow(frame, applicantID)
+    if not row.SetAlpha then return end
+    local hide = HideRow(row, applicantID)
+    if ns.db and ns.db.debug then
+        ns.Print("row check (member hook):", applicantID, "hidden:", tostring(hide))
+    end
+end
+
+-- Sweep: walk the rows the viewer's scroll box currently shows and hide the unwanted ones.
+-- Does not depend on which Blizzard function drew them.
+local function SweepRows(viewer)
+    local box = viewer and viewer.ScrollBox
+    if type(box) ~= "table" or type(box.ForEachFrame) ~= "function" then return end
+    local n, found, hidden = 0, 0, 0
+    box:ForEachFrame(function(frame)
+        n = n + 1
+        local id = frame.applicantID
+        if not id and frame.GetElementData then
+            local d = frame:GetElementData()
+            if type(d) == "table" then id = d.applicantID or d.id or d[1] else id = d end
+        end
+        if type(id) == "number" and frame.SetAlpha then
+            found = found + 1
+            if HideRow(frame, id) then hidden = hidden + 1 end
+        elseif ns.db and ns.db.debug and not ns.sweepDumped then
+            ns.sweepDumped = true
+            local keys = {}
+            for k in pairs(frame) do if type(k) == "string" then keys[#keys + 1] = k end end
+            table.sort(keys)
+            ns.Print("row without applicant id; fields:", table.concat(keys, ",", 1, math.min(#keys, 25)))
+        end
+    end)
+    if ns.db and ns.db.debug then ns.Print("sweep: rows", n, "with id", found, "hidden", hidden) end
+end
+ns.SweepRows = SweepRows
+
+local busy = false
+
+-- remove unwanted applicants from viewer.applicants and redraw; returns true if the list changed
+local function Apply(viewer)
+    local db = ns.db
+    if busy or not db or db.appMode == "off" or type(viewer.applicants) ~= "table" then return end
+    if ns.IsRestricted() then return end
     local keep, changed = {}, false
+    ns.Debug("applicant filter: checking", #viewer.applicants)
     for _, id in ipairs(viewer.applicants) do
         if IsUnwanted(id) then
             changed = true
@@ -37,7 +103,44 @@ local function OnUpdateResultList(viewer)
     end
     if changed then
         viewer.applicants = keep
-        LFGListApplicationViewer_UpdateResults(viewer)
+        busy = true
+        local ok, err = pcall(LFGListApplicationViewer_UpdateResults, viewer)
+        busy = false -- never stay locked, even if the redraw fails
+        if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(viewer) end) end
+        if not ok and not ns.redrawReported then
+            ns.redrawReported = true
+            ns.Print("applicant redraw failed:", tostring(err))
+        end
+    end
+end
+
+-- redraws that did not come through UpdateResultList (status events): check again one frame later,
+-- outside of Blizzard's own call, then filter and redraw
+local function Recheck(viewer)
+    if busy or not ns.db or ns.db.appMode == "off" or type(viewer.applicants) ~= "table" then return end
+    if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(viewer) end) end
+    for _, id in ipairs(viewer.applicants) do
+        if IsUnwanted(id) then
+            C_Timer.After(0, function() Apply(viewer) end)
+            return
+        end
+    end
+end
+
+-- /pc applicants: shows how each applicant is judged, for troubleshooting
+function ns.DebugApplicants()
+    local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
+    local ids = C_LFGList.GetApplicants and C_LFGList.GetApplicants() or {}
+    ns.Print("mode:", ns.db.appMode, "restricted:", tostring(ns.IsRestricted()), "list size:",
+        viewer and type(viewer.applicants) == "table" and #viewer.applicants or "n/a", "api size:", #ids)
+    for _, id in ipairs(ids) do
+        local info = C_LFGList.GetApplicantInfo(id)
+        local ok = ns.AccessibleTable(info)
+        local name = ok and C_LFGList.GetApplicantMemberInfo(id, 1)
+        local lang = type(name) == "string" and ns.LanguageOf(name) or nil
+        ns.Print(id, "status:", ok and tostring(info.applicationStatus) or "no access", "pending:",
+            ok and tostring(info.pendingApplicationStatus) or "-", "name:", ok and ns.Accessible(name) and tostring(name) or "?",
+            "lang:", tostring(lang), "hidden:", tostring(lang and ns.db.appHiddenLangs[lang] == true))
     end
 end
 
@@ -48,6 +151,7 @@ function ns.RefreshApplicants()
         LFGListApplicationViewer_UpdateResultList(viewer)
         -- redraw from the (possibly unfiltered) list, so people hidden earlier come back
         if LFGListApplicationViewer_UpdateResults then LFGListApplicationViewer_UpdateResults(viewer) end
+        SweepRows(viewer)
     end
 end
 
@@ -56,5 +160,7 @@ ns.OnReady(function()
         ns.Debug("applicant viewer functions not found - applicant filter disabled")
         return
     end
-    hooksecurefunc("LFGListApplicationViewer_UpdateResultList", ns.Safe(OnUpdateResultList))
+    hooksecurefunc("LFGListApplicationViewer_UpdateResultList", ns.Safe(function(v) Apply(v); if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(v) end) end end))
+    -- also catch redraws that do not go through UpdateResultList (applicant status events)
+    hooksecurefunc("LFGListApplicationViewer_UpdateResults", ns.Safe(Recheck))
 end)

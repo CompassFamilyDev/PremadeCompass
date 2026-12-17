@@ -1,10 +1,5 @@
 # PremadeCompass Changelog
 
-## v1.0.0 (2026-12-16)
-
-- New logo, in-game icon and all client languages / Neues Logo, Spiel-Icon und alle Client-Sprachen
-- Season data updated / Season-Daten aktualisiert
-
 ## v1.0.0
 
 First release. / Erste Version.

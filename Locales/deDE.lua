@@ -68,3 +68,5 @@ L["/pc  – open settings (also /premadecompass, /ph)"] = "/pc  – Einstellunge
 L["/pc on|off  – filter on/off"] = "/pc on|off  – Filter an/aus"
 L["Europe"] = "Europa"
 L["America/Oceania"] = "Amerika/Ozeanien"
+L["Show minimap button"] = "Minimap-Button anzeigen"
+L["Drag: move button"] = "Ziehen: Button verschieben"

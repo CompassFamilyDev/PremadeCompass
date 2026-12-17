@@ -71,3 +71,5 @@ L["/pc  – open settings (also /premadecompass, /ph)"] = "/pc  – apri le impo
 L["/pc on|off  – filter on/off"] = "/pc on|off  – filtro attivo/disattivo"
 L["/pc block <Name-Realm> | unblock <Name-Realm> | list"] = "/pc block <Nome-Regno> | unblock <Nome-Regno> | list"
 L["Europe"] = "Europa"
+L["Show minimap button"] = "Mostra il pulsante sulla minimappa"
+L["Drag: move button"] = "Trascina: sposta il pulsante"

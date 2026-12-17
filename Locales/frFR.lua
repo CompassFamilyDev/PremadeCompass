@@ -71,3 +71,5 @@ L["/pc  – open settings (also /premadecompass, /ph)"] = "/pc  – ouvrir les p
 L["/pc on|off  – filter on/off"] = "/pc on|off  – filtre activé/désactivé"
 L["/pc block <Name-Realm> | unblock <Name-Realm> | list"] = "/pc block <Nom-Royaume> | unblock <Nom-Royaume> | list"
 L["America/Oceania"] = "Amérique/Océanie"
+L["Show minimap button"] = "Afficher le bouton de la minicarte"
+L["Drag: move button"] = "Glisser : déplacer le bouton"

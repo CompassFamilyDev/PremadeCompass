@@ -149,7 +149,7 @@ def names_of(value):
 
 
 def sync_raids(data):
-    """Raids of the newest expansion from the Blizzard Game Data API, with names in every language.
+    """Raids of the Adventure Guide's \"Current Season\" tier (else the newest expansion) from the Blizzard Game Data API, with names in every language.
     'id' is the Adventure Guide (journal) instance ID; the addon reads the localised name from the client.
     Entries listed in "raid_exclude" (journal IDs, e.g. world boss pseudo-raids) are skipped."""
     try:
@@ -162,7 +162,11 @@ def sync_raids(data):
         return
     try:
         index = api("/data/wow/journal-expansion/index", token)
-        newest = max(index["tiers"], key=lambda t: t["id"])
+        tiers = index["tiers"]
+        # the Adventure Guide has a "Current Season" tier with only this season's raids; else the newest expansion
+        seasonal = [t for t in tiers if "current season" in " ".join(names_of(t.get("name")).values()).lower()
+                    or "aktuelle saison" in " ".join(names_of(t.get("name")).values()).lower()]
+        newest = max(seasonal or tiers, key=lambda t: t["id"])
         exp = api(f"/data/wow/journal-expansion/{newest['id']}", token)
         raids = []
         for r in exp.get("raids", []):

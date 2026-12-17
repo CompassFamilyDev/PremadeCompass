@@ -49,6 +49,13 @@ jobs:
           BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
         run: python tools/check_season.py
 
+      - name: Realm-Daten aus der Blizzard-API aktualisieren
+        if: github.ref_type != 'tag'
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: python tools/build_realms.py || echo "Realm-Daten unverändert."
+
       - name: Entscheiden, ob ein Release nötig ist
         id: decide
         run: |
@@ -56,7 +63,7 @@ jobs:
             echo "mode=tag" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" != "schedule" ]; then
             echo "mode=build" >> "$GITHUB_OUTPUT"
-          elif [ -n "$(git status --porcelain data/)" ]; then
+          elif [ -n "$(git status --porcelain data/ RealmData/)" ]; then
             echo "mode=build" >> "$GITHUB_OUTPUT"
           else
             echo "mode=none" >> "$GITHUB_OUTPUT"
@@ -71,7 +78,7 @@ jobs:
           python tools/changelog.py "$V"
           git config user.name "compassfamily-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ SeasonData.lua PremadeCompass.toc CHANGELOG.md RELEASE_NOTES.md
+          git add data/ RealmData/ SeasonData.lua PremadeCompass.toc CHANGELOG.md RELEASE_NOTES.md
           git commit -m "Release $V"
           git tag "v$V"
           git push origin HEAD --tags
@@ -86,6 +93,9 @@ jobs:
       - name: Paket bauen und auf CurseForge hochladen
         if: steps.decide.outputs.mode != 'none'
         uses: BigWigsMods/packager@v2
+        with:
+          # CurseForge project ID: from the repo variable CF_PROJECT_ID if set, otherwise from the TOC line X-Curse-Project-ID
+          args: ${{ vars.CF_PROJECT_ID && format('-p {0}', vars.CF_PROJECT_ID) || '' }}
         env:
           CF_API_KEY: ${{ secrets.CF_API_KEY }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}

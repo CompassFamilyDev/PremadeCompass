@@ -134,6 +134,7 @@ end
 
 -- 3) applicant viewer ------------------------------------------------------------
 local function OnApplicantMember(member, appID, memberIdx)
+    if ns.RowFilter then ns.RowFilter(member, appID) end
     if member.PHFlag then member.PHFlag:SetText("") end
     if not ns.db.flagApplicants then return end
     local name = C_LFGList.GetApplicantMemberInfo(appID, memberIdx)

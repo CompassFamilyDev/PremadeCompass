@@ -384,15 +384,24 @@ function ns.CurrentRaidGroups()
         for _, w in ipairs(WORLD) do if n:find(w, 1, true) then g.skip = true end end
     end
     local out = {}
-    -- 1st choice: the raid list shipped in SeasonData.lua (journal IDs; names come from the client)
-    local journal = {}
+    -- raid names from SeasonData.lua (journal IDs; names come from the client) ...
+    local static = {}
     for _, r in ipairs(ns.SEASON and ns.SEASON.raids or {}) do
         local name = EJ_GetInstanceInfo and select(1, EJ_GetInstanceInfo(r.id))
         if type(name) ~= "string" or not ns.Accessible(name) then name = r.name and r.name[GetLocale()] end
-        if type(name) == "string" and name ~= "" then journal[#journal + 1] = name:lower() end
+        if type(name) == "string" and name ~= "" then static[#static + 1] = name:lower() end
     end
-    -- fallback: the newest Adventure Guide tier
-    if #journal == 0 then journal = ns.JournalRaidNames() end
+    -- ... and the Adventure Guide's current-season tier. If both exist, only raids found in BOTH are shown,
+    -- so a too wide static list can never bring old raids back.
+    local guide = ns.JournalRaidNames() or {}
+    local journal = static
+    if #static > 0 and #guide > 0 then
+        journal = {}
+        for _, n in ipairs(guide) do if NameMatches(static, n) then journal[#journal + 1] = n end end
+        if #journal == 0 then journal = guide end
+    elseif #static == 0 then
+        journal = guide
+    end
     if journal and #journal > 0 then
         for _, g in ipairs(order) do if not g.skip and NameMatches(journal, g.name) then out[#out + 1] = g end end
     end

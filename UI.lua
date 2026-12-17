@@ -187,6 +187,7 @@ local function BuildFilterPage(p)
         { default = L["default"], newest = L["newest first"], score = L["highest score"] },
         { "default", "newest", "score" },
         function() return ns.db.sortMode end, function(v) ns.db.sortMode = v end)
+    Check(p, L["Show minimap button"], "minimapShow", 0, -270)
 
 end
 
