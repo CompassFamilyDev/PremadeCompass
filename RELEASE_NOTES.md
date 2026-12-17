@@ -1,3 +1,3 @@
-# PremadeCompass v1.1.1
+# PremadeCompass v1.1.2
 
-- Block leaders with Shift+Alt+click in the EllesmereUI list / Leiter-Block per Umschalt+Alt+Klick in der EllesmereUI-Liste
+- New tabs General, Dungeons and Raids, language drop-downs, raid difficulty filter, separate seller and applicant settings, reliable hiding of full and delisted groups / Neue Reiter Allgemein, Dungeons und Raids, Sprach-Dropdowns, Raid-Schwierigkeitsfilter, getrennte Seller- und Bewerber-Einstellungen, zuverlässiges Ausblenden voller und abgemeldeter Gruppen
