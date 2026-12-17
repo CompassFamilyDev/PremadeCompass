@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.2.0 (2026-12-17)
+
+- New tabs General, Dungeons and Raids, raid difficulty filter, language drop-downs, refresh button, party-aware role filter, fixes for full and delisted groups, EllesmereUI support / Neue Reiter Allgemein, Dungeons und Raids, Raid-Schwierigkeitsfilter, Sprach-Dropdowns, Aktualisieren-Button, Rollenfilter für die ganze Gruppe, Korrektur für volle und abgemeldete Gruppen, EllesmereUI-Unterstützung
+
 ## v1.1.2 (2026-12-17)
 
 - New tabs General, Dungeons and Raids, language drop-downs, raid difficulty filter, separate seller and applicant settings, reliable hiding of full and delisted groups / Neue Reiter Allgemein, Dungeons und Raids, Sprach-Dropdowns, Raid-Schwierigkeitsfilter, getrennte Seller- und Bewerber-Einstellungen, zuverlässiges Ausblenden voller und abgemeldeter Gruppen
