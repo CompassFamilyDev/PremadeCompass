@@ -1,5 +1,10 @@
 # PremadeCompass Changelog
 
+## v1.0.1 (2026-12-17)
+
+- Own flag icons, realm data from Blizzard API, minimap button, applicant filter fixes / Eigene Flaggen, Realm-Daten aus der Blizzard-API, Minimap-Button, Bewerber-Filter-Korrekturen
+- Season data updated / Season-Daten aktualisiert
+
 ## v1.0.0
 
 First release. / Erste Version.

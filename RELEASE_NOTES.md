@@ -1,5 +1,4 @@
-# PremadeCompass v1.0.0
+# PremadeCompass v1.0.1
 
-First release. / Erste Version.
-
-- Country flags, group filters, seller/spam blocking, applicant language filter, season content filters / Landesflaggen, Gruppenfilter, Seller-/Spam-Blocker, Sprachfilter für Bewerber, Season-Inhalte-Filter
+- Own flag icons, realm data from Blizzard API, minimap button, applicant filter fixes / Eigene Flaggen, Realm-Daten aus der Blizzard-API, Minimap-Button, Bewerber-Filter-Korrekturen
+- Season data updated / Season-Daten aktualisiert
