@@ -19,6 +19,10 @@ on:
         type: choice
         options: [patch, minor, major]
         default: patch
+      curseforge:
+        description: "Auf CurseForge hochladen? (aus = nur GitHub-Release, zum Testen)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -90,12 +94,13 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           sed -i "s/^## Version: [^\r]*/## Version: $V/" PremadeCompass.toc
 
-      - name: Paket bauen und auf CurseForge hochladen
+      - name: Paket bauen (CurseForge-Upload nur wenn gewählt)
         if: steps.decide.outputs.mode != 'none'
         uses: BigWigsMods/packager@v2
         with:
           # CurseForge project ID: from the repo variable CF_PROJECT_ID if set, otherwise from the TOC line X-Curse-Project-ID
           args: ${{ vars.CF_PROJECT_ID && format('-p {0}', vars.CF_PROJECT_ID) || '' }}
         env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          # manual run: upload to CurseForge only if the box was ticked (empty key = packager skips CurseForge); tags/daily run always upload
+          CF_API_KEY: ${{ (github.event_name != 'workflow_dispatch' || inputs.curseforge) && secrets.CF_API_KEY || '' }}
           GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
