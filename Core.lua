@@ -1,7 +1,6 @@
 -------------------------------------------------------------------------------
 -- PremadeCompass - core: namespace, saved variables, helpers, slash commands
 -- Copyright (c) 2026 CompassFamilyDev. All rights reserved (see LICENSE).
--- Third-party data/images keep their own licenses, see CREDITS.md.
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
 local L = ns.L

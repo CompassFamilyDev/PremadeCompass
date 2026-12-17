@@ -22,7 +22,6 @@ World of Warcraft: Midnight · Retail
 - [Raider.IO](https://raider.io) – dungeons of the current Mythic+ season
 - [Blizzard Battle.net API](https://develop.battle.net) – raids and bosses, realm languages and time zones
 - Flag images: own artwork (`tools/make_flags.py`)
-- Until the realm data has been regenerated once: [LibRealmInfo](https://github.com/phanx-wow/LibRealmInfo) (zlib license)
 
 Only public data is used. PremadeCompass is not affiliated with Blizzard Entertainment or Raider.IO.
 
@@ -40,8 +39,6 @@ All projects: [CurseForge](https://www.curseforge.com/members/compassfamilydev/p
 
 **All Rights Reserved.** See [LICENSE](LICENSE).<br>
 The source is visible for transparency only. Copying, modifying, redistributing or republishing this addon or parts of it is not permitted without written permission of the authors.
-
-Third-party parts (realm data, flag images) keep their own licenses, see [CREDITS.md](CREDITS.md).
 
 ---
 

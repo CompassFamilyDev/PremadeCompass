@@ -1,0 +1,106 @@
+name: Release
+
+# Fully automatic:
+#  * every day: season check (Raider.IO + Blizzard API). If the data changed,
+#    it is checked, built and released to CurseForge on its own.
+#    Uploading to main alone releases nothing.
+#  * a version tag (v1.2.3) you push yourself: released as that version.
+#  * by hand: Actions -> Release -> Run workflow, then pick patch, minor or major.
+# If any check fails, nothing is released and the run turns red.
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "37 5 * * *"
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "patch = 1.0.x (Fehler) | minor = 1.x.0 (neue Funktion) | major = x.0.0 (großer Umbau)"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      curseforge:
+        description: "Auf CurseForge hochladen? (aus = nur GitHub-Release, zum Testen)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Übersetzungen prüfen
+        run: python tools/check_locales.py
+
+      - name: Season abgleichen (Dungeons, Raids)
+        if: github.ref_type != 'tag'
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: python tools/check_season.py
+
+      - name: Realm-Daten aus der Blizzard-API aktualisieren
+        if: github.ref_type != 'tag'
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+        run: python tools/build_realms.py || echo "Realm-Daten unverändert."
+
+      - name: Entscheiden, ob ein Release nötig ist
+        id: decide
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            echo "mode=tag" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" != "schedule" ]; then
+            echo "mode=build" >> "$GITHUB_OUTPUT"
+          elif [ -n "$(git status --porcelain data/ RealmData/)" ]; then
+            echo "mode=build" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+            echo "Keine neuen Season-Daten, kein Release nötig." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Daten prüfen, bauen und Version setzen
+        if: steps.decide.outputs.mode == 'build'
+        run: |
+          python tools/build_data.py --release --bump "${{ inputs.bump || 'patch' }}"
+          V=$(cat .version)
+          python tools/changelog.py "$V"
+          git config user.name "compassfamily-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ RealmData/ SeasonData.lua PremadeCompass.toc CHANGELOG.md RELEASE_NOTES.md
+          git commit -m "Release $V"
+          git tag "v$V"
+          git push origin HEAD --tags
+          echo "Neue Version: **$V**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Version aus dem Tag übernehmen
+        if: steps.decide.outputs.mode == 'tag'
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          sed -i "s/^## Version: [^\r]*/## Version: $V/" PremadeCompass.toc
+
+      - name: Paket bauen (CurseForge-Upload nur wenn gewählt)
+        if: steps.decide.outputs.mode != 'none'
+        uses: BigWigsMods/packager@v2
+        with:
+          # CurseForge project ID: from the repo variable CF_PROJECT_ID if set, otherwise from the TOC line X-Curse-Project-ID
+          args: ${{ vars.CF_PROJECT_ID && format('-p {0}', vars.CF_PROJECT_ID) || '' }}
+        env:
+          # manual run: upload to CurseForge only if the box was ticked (empty key = packager skips CurseForge); tags/daily run always upload
+          CF_API_KEY: ${{ (github.event_name != 'workflow_dispatch' || inputs.curseforge) && secrets.CF_API_KEY || '' }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
