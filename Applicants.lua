@@ -7,15 +7,15 @@ local declined = {} -- applicantIDs already declined by us (avoid repeating the 
 
 -- true if the (first) member of this applicant speaks a language the user wants to avoid
 local function IsUnwanted(applicantID)
-    local db = ns.db
-    if not next(db.appHiddenLangs) then return false end
+    local c = ns.AppCfg()
+    if not next(c.appHiddenLangs) then return false end
     local info = C_LFGList.GetApplicantInfo(applicantID)
     if not ns.AccessibleTable(info) then return false end
     -- only open applications; invited / declined / timed out entries stay as they are
     if info.applicationStatus ~= "applied" then return false end
     local name = C_LFGList.GetApplicantMemberInfo(applicantID, 1)
     local lang = ns.LanguageOf(name)
-    return lang ~= nil and db.appHiddenLangs[lang] == true
+    return lang ~= nil and c.appHiddenLangs[lang] == true
 end
 
 -- Second safety net, independent of the list/redraw logic: every applicant row that Blizzard draws is
@@ -32,10 +32,11 @@ end
 
 local function HideRow(row, applicantID)
     local db = ns.db
-    local hide = db and db.appMode ~= "off" and not ns.IsRestricted() and IsUnwanted(applicantID)
+    local mode = db and ns.AppCfg().appMode
+    local hide = db and mode ~= "off" and not ns.IsRestricted() and IsUnwanted(applicantID)
     row:SetAlpha(hide and 0 or 1)
     if row.EnableMouse then row:EnableMouse(not hide) end
-    if hide and db.appMode == "decline" and not declined[applicantID] then
+    if hide and mode == "decline" and not declined[applicantID] then
         declined[applicantID] = true
         C_LFGList.DeclineApplicant(applicantID)
     end
@@ -86,14 +87,14 @@ local busy = false
 -- remove unwanted applicants from viewer.applicants and redraw; returns true if the list changed
 local function Apply(viewer)
     local db = ns.db
-    if busy or not db or db.appMode == "off" or type(viewer.applicants) ~= "table" then return end
+    if busy or not db or ns.AppCfg().appMode == "off" or type(viewer.applicants) ~= "table" then return end
     if ns.IsRestricted() then return end
     local keep, changed = {}, false
     ns.Debug("applicant filter: checking", #viewer.applicants)
     for _, id in ipairs(viewer.applicants) do
         if IsUnwanted(id) then
             changed = true
-            if db.appMode == "decline" and not declined[id] then
+            if ns.AppCfg().appMode == "decline" and not declined[id] then
                 declined[id] = true
                 C_LFGList.DeclineApplicant(id)
             end
@@ -117,7 +118,7 @@ end
 -- redraws that did not come through UpdateResultList (status events): check again one frame later,
 -- outside of Blizzard's own call, then filter and redraw
 local function Recheck(viewer)
-    if busy or not ns.db or ns.db.appMode == "off" or type(viewer.applicants) ~= "table" then return end
+    if busy or not ns.db or ns.AppCfg().appMode == "off" or type(viewer.applicants) ~= "table" then return end
     if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(viewer) end) end
     for _, id in ipairs(viewer.applicants) do
         if IsUnwanted(id) then
@@ -131,7 +132,7 @@ end
 function ns.DebugApplicants()
     local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
     local ids = (ns.RawGetApplicants or C_LFGList.GetApplicants or function() return {} end)() or {}
-    ns.Print("mode:", ns.db.appMode, "restricted:", tostring(ns.IsRestricted()), "list size:",
+    ns.Print("mode:", ns.AppCfg().appMode, "restricted:", tostring(ns.IsRestricted()), "list size:",
         viewer and type(viewer.applicants) == "table" and #viewer.applicants or "n/a", "api size:", #ids)
     for _, id in ipairs(ids) do
         local info = C_LFGList.GetApplicantInfo(id)
@@ -140,7 +141,7 @@ function ns.DebugApplicants()
         local lang = type(name) == "string" and ns.LanguageOf(name) or nil
         ns.Print(id, "status:", ok and tostring(info.applicationStatus) or "no access", "pending:",
             ok and tostring(info.pendingApplicationStatus) or "-", "name:", ok and ns.Accessible(name) and tostring(name) or "?",
-            "lang:", tostring(lang), "hidden:", tostring(lang and ns.db.appHiddenLangs[lang] == true))
+            "lang:", tostring(lang), "hidden:", tostring(lang and ns.AppCfg().appHiddenLangs[lang] == true))
     end
 end
 
@@ -156,14 +157,14 @@ local function InstallApplicantsApiFilter()
     C_LFGList.GetApplicants = function(...)
         local ids = raw(...)
         local db = ns.db
-        if type(ids) ~= "table" or not db or db.appMode == "off" or not ns.AccessibleTable(ids) then return ids end
+        if type(ids) ~= "table" or not db or ns.AppCfg().appMode == "off" or not ns.AccessibleTable(ids) then return ids end
         if ns.IsRestricted() then return ids end
         local ok, out = pcall(function()
             local keep = {}
             for _, id in ipairs(ids) do
                 if type(id) ~= "number" then return ids end
                 if IsUnwanted(id) then
-                    if db.appMode == "decline" and not declined[id] then
+                    if ns.AppCfg().appMode == "decline" and not declined[id] then
                         declined[id] = true
                         C_LFGList.DeclineApplicant(id)
                     end

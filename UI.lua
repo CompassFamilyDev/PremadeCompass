@@ -168,47 +168,151 @@ local function Cycle(parent, label, x, y, w, values, order, get, set)
     return b
 end
 
+-- drop-down menus (own implementation: one shared popup, closes on any click outside) --------------------
+local menu, catcher
+local function CloseMenu()
+    if menu then menu:Hide() end
+    if catcher then catcher:Hide() end
+end
+
+local function MenuRow(i)
+    local r = CreateFrame("Button", nil, menu)
+    r:SetHeight(22)
+    r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * 22)
+    r:SetPoint("RIGHT", menu, "RIGHT", -4, 0)
+    r.hl = r:CreateTexture(nil, "BACKGROUND")
+    r.hl:SetAllPoints()
+    r.hl:SetColorTexture(unpack(C.hover))
+    r.hl:Hide()
+    r.box = r:CreateTexture(nil, "ARTWORK")
+    r.box:SetSize(12, 12)
+    r.box:SetPoint("LEFT", 6, 0)
+    r.box:SetColorTexture(unpack(C.panel))
+    r.fill = r:CreateTexture(nil, "OVERLAY")
+    r.fill:SetSize(8, 8)
+    r.fill:SetPoint("CENTER", r.box)
+    r.fill:SetColorTexture(unpack(C.accent))
+    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.text:SetPoint("LEFT", r.box, "RIGHT", 8, 0)
+    r.text:SetTextColor(unpack(C.text))
+    r:SetScript("OnEnter", function(self) self.hl:Show() end)
+    r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+    r:SetScript("OnClick", function(self)
+        local it = self.item
+        if not it then return end
+        it.func()
+        if it.keep then
+            for _, row in ipairs(menu.rows) do
+                if row:IsShown() and row.item then row.fill:SetShown(row.item.get()) end
+            end
+        else
+            CloseMenu()
+        end
+    end)
+    return r
+end
+
+-- items: { { text =, get = function() -> bool, func = function(), keep = bool }, ... }
+local function OpenMenu(anchor, items)
+    if not menu then
+        catcher = CreateFrame("Button", nil, UIParent)
+        catcher:SetAllPoints(UIParent)
+        catcher:SetFrameStrata("FULLSCREEN")
+        catcher:Hide()
+        catcher:SetScript("OnClick", CloseMenu)
+        menu = CreateFrame("Frame", "PremadeCompassMenu", UIParent)
+        menu:SetFrameStrata("FULLSCREEN_DIALOG")
+        menu:SetClampedToScreen(true)
+        menu:EnableMouse(true)
+        menu:Hide()
+        Flat(menu, C.header, C.accent)
+        menu.rows = {}
+    end
+    if menu:IsShown() and menu.anchor == anchor then CloseMenu() return end
+    menu.anchor = anchor
+    for i, it in ipairs(items) do
+        local r = menu.rows[i]
+        if not r then r = MenuRow(i); menu.rows[i] = r end
+        r.item = it
+        r.text:SetText(it.text)
+        r.fill:SetShown(it.get())
+        r:Show()
+    end
+    for i = #items + 1, #menu.rows do menu.rows[i]:Hide(); menu.rows[i].item = nil end
+    menu:SetSize(math.max(anchor:GetWidth(), 210), #items * 22 + 8)
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    catcher:Show()
+    menu:Show()
+end
+
+-- single choice: button that opens a list of the values
+local function Dropdown(parent, label, x, y, w, values, order, get, set)
+    local b = FlatButton(parent, "", w, 22)
+    b:SetPoint("TOPLEFT", x, y)
+    local function upd() b.label:SetText(label .. ": |cff55a0ff" .. (values[get()] or tostring(get())) .. "|r") end
+    b:SetScript("OnClick", function(self)
+        local items = {}
+        for _, k in ipairs(order) do
+            items[#items + 1] = { text = values[k], get = function() return get() == k end,
+                func = function() set(k); upd(); ns.OnSettingChanged() end }
+        end
+        OpenMenu(self, items)
+    end)
+    refreshers[#refreshers + 1] = upd
+    return b
+end
+
+local LANGS = ns.LANG_ORDER
+local function LangLabel(lang)
+    local names = ns.COUNTRYNAMES
+    local loc = names and (names[GetLocale()] or names.enUS)
+    return ns.FlagMarkup(lang) .. "  " .. ((loc and loc[lang]) or lang)
+end
+
+-- several choices: ticked language = shown / wanted. hidden() returns the table of the UNticked languages
+local function LangDropdown(parent, label, x, y, w, hidden)
+    local b = FlatButton(parent, "", w, 22)
+    b:SetPoint("TOPLEFT", x, y)
+    local function upd()
+        local n, set = 0, hidden()
+        for _, lang in ipairs(LANGS) do if not set[lang] then n = n + 1 end end
+        local txt = (n == #LANGS and L["all"]) or (n == 0 and L["none"]) or (n .. "/" .. #LANGS)
+        b.label:SetText(label .. ": |cff55a0ff" .. txt .. "|r")
+    end
+    b:SetScript("OnClick", function(self)
+        local items = {}
+        for _, lang in ipairs(LANGS) do
+            items[#items + 1] = { text = LangLabel(lang), keep = true,
+                get = function() return not hidden()[lang] end,
+                func = function()
+                    local set = hidden()
+                    if set[lang] then set[lang] = nil else set[lang] = true end
+                    upd(); ns.OnSettingChanged()
+                end }
+        end
+        OpenMenu(self, items)
+    end)
+    refreshers[#refreshers + 1] = upd
+    return b
+end
+
 -- pages -------------------------------------------------------------------------------
 local W = 488 -- usable page width
 
-local function BuildFilterPage(p)
-    Section(p, L["Show only groups …"], 0)
-    Check(p, L["with a free slot for my role"], "needMyRole", 0, -24)
-    Check(p, L["with required item level ≤ mine"], "ilvlOk", 0, -48)
-    Check(p, L["with voice chat"], "needVoice", 0, -72)
-    Check(p, L["with auto-accept"], "autoAcceptOnly", 0, -96)
-    Check(p, L["hide full groups"], "hideFull", 244, -24)
-    Check(p, L["hide groups that declined me"], "hideDeclined", 244, -48)
-
-    Section(p, L["Limits"], -150)
-    Number(p, L["Min. M+ score (0 = off)"], "minScore", 0, -172)
-    Number(p, L["Max. listing age in min. (0 = off)"], "maxAge", 0, -200)
-    Cycle(p, L["Sorting"], 0, -234, 230,
-        { default = L["default"], newest = L["newest first"], score = L["highest score"] },
-        { "default", "newest", "score" },
-        function() return ns.db.sortMode end, function(v) ns.db.sortMode = v end)
-    Check(p, L["Show minimap button"], "minimapShow", 0, -270)
-
-end
-
 local blockRows = {}
-local function BuildSellerPage(p)
-    Section(p, L["Seller & spam"], 0)
-    Check(p, L["hide blocked leaders"], "hideBlocked", 0, -24)
-    Check(p, L["only the newest listing per leader (anti-spam)"], "dedupeLeader", 0, -48)
-    Check(p, L["hide playstyle \"Expert\""], "hideExpert", 0, -72)
-    Text(p, L["Group titles are hidden from add-ons by Blizzard, so sellers are blocked by leader: Shift+Alt+click on a group blocks (or unblocks) its leader."],
-        0, -102, C.dim, W, "GameFontDisableSmall")
-
-    Section(p, L["Blocked leaders"], -150)
-    p.blockCount = Text(p, "", 130, -150, C.dim, nil, "GameFontDisableSmall")
+local BLOCK_ROWS = 4
+local function BuildBlockList(p, y)
+    Section(p, L["Blocked leaders"], y)
+    p.blockCount = Text(p, "", 130, y, C.dim, nil, "GameFontDisableSmall")
     local clear = FlatButton(p, L["Clear all"], 110, 20)
-    clear:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, -146)
+    clear:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, y + 4)
     clear:SetScript("OnClick", function() wipe(ns.db.blocked); ns.OnSettingChanged() end)
-
-    for i = 1, 7 do
+    Text(p, L["Group titles are hidden from add-ons by Blizzard, so sellers are blocked by leader: Shift+Alt+click on a group blocks (or unblocks) its leader."],
+        0, y - 20, C.dim, W, "GameFontDisableSmall")
+    for i = 1, BLOCK_ROWS do
         local r = FlatButton(p, "", W, 20)
-        r:SetPoint("TOPLEFT", 0, -172 - (i - 1) * 22)
+        r:SetPoint("TOPLEFT", 0, y - 54 - (i - 1) * 22)
         r.label:ClearAllPoints()
         r.label:SetPoint("LEFT", 8, 0)
         r.x = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -218,7 +322,7 @@ local function BuildSellerPage(p)
         r:SetScript("OnClick", function(self) if self.name then ns.db.blocked[self.name] = nil; ns.OnSettingChanged() end end)
         blockRows[i] = r
     end
-    p.more = Text(p, "", 0, -172 - 7 * 22 - 2, C.dim, W, "GameFontDisableSmall")
+    p.more = Text(p, "", 0, y - 54 - BLOCK_ROWS * 22 - 2, C.dim, W, "GameFontDisableSmall")
     live[#live + 1] = function()
         local names = {}
         for n in pairs(ns.db.blocked) do names[#names + 1] = n end
@@ -229,55 +333,67 @@ local function BuildSellerPage(p)
             r:SetShown(names[i] ~= nil)
             if names[i] then r.label:SetText(names[i]) end
         end
-        p.more:SetText(#names > 7 and string.format(L["… and %d more (/pc list)"], #names - 7) or
+        p.more:SetText(#names > BLOCK_ROWS and string.format(L["… and %d more (/pc list)"], #names - BLOCK_ROWS) or
             (#names == 0 and L["Nobody blocked yet."] or ""))
     end
 end
 
-local LANGS = ns.LANG_ORDER
-local function LangGrid(p, y0, dbKey)
-    for i, lang in ipairs(LANGS) do
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-        local names = ns.COUNTRYNAMES
-        local loc = names and (names[GetLocale()] or names.enUS)
-        local label = ns.FlagMarkup(lang) .. "  " .. ((loc and loc[lang]) or lang)
-        Check(p, label, nil, col * 236, y0 - row * 26,
-            function() return ns.db[dbKey][lang] end,
-            function(v) ns.db[dbKey][lang] = v or nil end)
-    end
-end
+local function BuildGeneralPage(p)
+    Section(p, L["Show only groups …"], 0)
+    Check(p, L["with a free slot for my role"], "needMyRole", 0, -24)
+    Check(p, L["with required item level ≤ mine"], "ilvlOk", 0, -48)
+    Check(p, L["with voice chat"], "needVoice", 0, -72)
+    Check(p, L["with auto-accept"], "autoAcceptOnly", 0, -96)
+    Check(p, L["hide full groups"], "hideFull", 244, -24)
+    Check(p, L["hide groups that declined me"], "hideDeclined", 244, -48)
 
-local function BuildFlagsPage(p)
-    Section(p, L["Show flags"], 0)
-    Check(p, L["in the group list"], "flagList", 0, -24)
-    Check(p, L["in the group tooltip"], "flagTooltip", 0, -48)
-    Check(p, L["for applicants"], "flagApplicants", 0, -72)
-    Check(p, L["in player tooltips"], "flagUnit", 0, -96)
-    Check(p, L["country name in tooltip"], "flagName", 236, -24)
-    Check(p, L["US time zone in tooltip"], "flagTimezone", 236, -48)
-    Check(p, L["only foreign languages"], "flagForeignOnly", 236, -72)
-    Cycle(p, L["Region"], 236, -94, 220,
+    Section(p, L["Other"], -128)
+    Check(p, L["Show minimap button"], "minimapShow", 0, -152)
+    Check(p, L["Open the settings together with the group list"], "autoOpen", 0, -176)
+    Number(p, L["Max. listing age in min. (0 = off)"], "maxAge", 0, -200, 214)
+    Cycle(p, L["Sorting"], 290, -200, 198,
+        { default = L["default"], newest = L["newest first"], score = L["highest score"] },
+        { "default", "newest", "score" },
+        function() return ns.db.sortMode end, function(v) ns.db.sortMode = v end)
+
+    Section(p, L["Show flags"], -234)
+    Check(p, L["in the group list"], "flagList", 0, -258)
+    Check(p, L["in the group tooltip"], "flagTooltip", 0, -282)
+    Check(p, L["for applicants"], "flagApplicants", 0, -306)
+    Check(p, L["in player tooltips"], "flagUnit", 0, -330)
+    Check(p, L["country name in tooltip"], "flagName", 244, -258)
+    Check(p, L["US time zone in tooltip"], "flagTimezone", 244, -282)
+    Check(p, L["only foreign languages"], "flagForeignOnly", 244, -306)
+    Cycle(p, L["Region"], 244, -328, 220,
         { auto = "auto", europe = L["Europe"], america = L["America/Oceania"] }, { "auto", "europe", "america" },
         function() return ns.db.region end, function(v) ns.db.region = v end)
 
-    Section(p, L["Hide leaders speaking …"], -140)
-    LangGrid(p, -166, "hiddenLangs")
+    BuildBlockList(p, -364)
 end
 
-local function BuildApplicantsPage(p)
-    Section(p, L["Applicants to my group"], 0)
-    Cycle(p, L["Unwanted languages"], 0, -24, 300,
+-- shared block of the dungeon and raid tabs: seller & spam, languages, applicants
+local function BuildCategoryBlocks(anchor, category)
+    local cfg = function() return ns.db.cat[category] end
+    local sBox = CreateFrame("Frame", nil, anchor:GetParent())
+    sBox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10); sBox:SetSize(W, 96)
+    Section(sBox, L["Seller & spam"], 0)
+    Check(sBox, L["hide blocked leaders"], nil, 0, -24, function() return cfg().hideBlocked end, function(v) cfg().hideBlocked = v end)
+    Check(sBox, L["only the newest listing per leader (anti-spam)"], nil, 0, -48, function() return cfg().dedupeLeader end, function(v) cfg().dedupeLeader = v end)
+    Check(sBox, L["hide playstyle \"Expert\""], nil, 0, -72, function() return cfg().hideExpert end, function(v) cfg().hideExpert = v end)
+
+    local lBox = CreateFrame("Frame", nil, anchor:GetParent())
+    lBox:SetPoint("TOPLEFT", sBox, "BOTTOMLEFT", 0, -10); lBox:SetSize(W, 110)
+    Section(lBox, L["Languages"], 0)
+    LangDropdown(lBox, L["Group languages"], 0, -26, 238, function() return cfg().hiddenLangs end)
+    LangDropdown(lBox, L["Applicant languages"], 250, -26, 238, function() return cfg().appHiddenLangs end)
+    Dropdown(lBox, L["Unwanted applicants"], 250, -56, 238,
         { off = L["off"], hide = L["hide"], decline = L["decline automatically"] },
         { "off", "hide", "decline" },
-        function() return ns.db.appMode end, function(v) ns.db.appMode = v end)
-    Text(p, L["Applies only to open applications. \"hide\" just removes them from your list; \"decline\" declines them for you."],
-        0, -54, C.dim, W, "GameFontDisableSmall")
-    Section(p, L["Applicants speaking …"], -90)
-    LangGrid(p, -116, "appHiddenLangs")
+        function() return cfg().appMode end, function(v) cfg().appMode = v end)
+    Text(lBox, L["Ticked languages are shown (groups) or wanted (applicants). Unwanted applicants: \"hide\" only removes them from your list, \"decline\" declines them for you."],
+        0, -86, C.dim, W, "GameFontDisableSmall")
+    return lBox
 end
-
--- "Content" tab: season dungeons, season raids, bosses killed ------------------------------------------
-local dungeonChecks, raidChecks = {}, {}
 
 -- pool of check boxes whose labels are filled in later
 local function DynChecks(parent, count, y0)
@@ -316,15 +432,11 @@ local function FillChecks(pool, entries, isOn, setOn)
     return math.ceil(math.min(#entries, #pool) / 2)
 end
 
-local function BuildContentPage(p)
-    -- three stacked blocks; the first two grow with the number of entries
+local dungeonChecks, raidChecks = {}, {}
+
+local function BuildDungeonsPage(p)
     local dBox = CreateFrame("Frame", nil, p)
     dBox:SetPoint("TOPLEFT", 0, 0); dBox:SetSize(W, 60)
-    local rBox = CreateFrame("Frame", nil, p)
-    rBox:SetPoint("TOPLEFT", dBox, "BOTTOMLEFT", 0, -10); rBox:SetSize(W, 60)
-    local bBox = CreateFrame("Frame", nil, p)
-    bBox:SetPoint("TOPLEFT", rBox, "BOTTOMLEFT", 0, -10); bBox:SetSize(W, 140)
-
     Section(dBox, L["Mythic+ dungeons of the season"], 0)
     Text(dBox, L["Only the ticked dungeons are shown, whatever the difficulty. Nothing ticked = all dungeons."],
         0, -20, C.dim, W, "GameFontDisableSmall")
@@ -332,17 +444,12 @@ local function BuildContentPage(p)
     dBox.empty = Text(dBox, L["No season dungeons found – open the dungeon search once and come back."],
         0, -44, C.dim, W, "GameFontDisableSmall")
 
-    Section(rBox, L["Raids of the season"], 0)
-    raidChecks = DynChecks(rBox, 6, -24)
-    rBox.empty = Text(rBox, L["No current raids found – open the raid search once and come back."],
-        0, -24, C.dim, W, "GameFontDisableSmall")
+    local mBox = CreateFrame("Frame", nil, p)
+    mBox:SetPoint("TOPLEFT", dBox, "BOTTOMLEFT", 0, -10); mBox:SetSize(W, 52)
+    Section(mBox, L["Limits"], 0)
+    Number(mBox, L["Min. M+ score (0 = off)"], "minScore", 0, -24)
 
-    Section(bBox, L["Bosses already killed (raids)"], 0)
-    Check(bBox, L["fresh ID only (0 bosses killed)"], "bossFresh", 0, -24)
-    Number(bBox, L["at least this many bosses (0 = any)"], "bossMin", 0, -52, 270)
-    Number(bBox, L["at most this many bosses (0 = any)"], "bossMax", 0, -80, 270)
-    Text(bBox, L["Example: min 1, max 3 shows groups that have killed 1 to 3 bosses."],
-        0, -112, C.dim, W, "GameFontDisableSmall")
+    BuildCategoryBlocks(mBox, "dungeon")
 
     p:SetScript("OnShow", function()
         local dungeons = ns.SeasonDungeons()
@@ -351,10 +458,40 @@ local function BuildContentPage(p)
             function(e) return ns.db.dungeonShow[e.name] end,
             function(e, v) ns.db.dungeonShow[e.name] = v end)
         dBox:SetHeight(44 + math.max(rows, 1) * 24)
+    end)
+end
 
+local function BuildRaidsPage(p)
+    local rBox = CreateFrame("Frame", nil, p)
+    rBox:SetPoint("TOPLEFT", 0, 0); rBox:SetSize(W, 60)
+    Section(rBox, L["Raids of the season"], 0)
+    raidChecks = DynChecks(rBox, 6, -24)
+    rBox.empty = Text(rBox, L["No current raids found – open the raid search once and come back."],
+        0, -24, C.dim, W, "GameFontDisableSmall")
+
+    local dBox = CreateFrame("Frame", nil, p)
+    dBox:SetPoint("TOPLEFT", rBox, "BOTTOMLEFT", 0, -10); dBox:SetSize(W, 50)
+    Section(dBox, L["Difficulty"], 0)
+    for i, id in ipairs({ 14, 15, 16 }) do
+        local name = GetDifficultyInfo and GetDifficultyInfo(id) or tostring(id)
+        Check(dBox, name, nil, (i - 1) * 160, -24,
+            function() return ns.db.raidDiff[id] end,
+            function(v) ns.db.raidDiff[id] = v or nil end)
+    end
+
+    local bBox = CreateFrame("Frame", nil, p)
+    bBox:SetPoint("TOPLEFT", dBox, "BOTTOMLEFT", 0, -10); bBox:SetSize(W, 108)
+    Section(bBox, L["Bosses already killed (raids)"], 0)
+    Check(bBox, L["fresh ID only (0 bosses killed)"], "bossFresh", 0, -24)
+    Number(bBox, L["at least this many bosses (0 = any)"], "bossMin", 0, -48, 270)
+    Number(bBox, L["at most this many bosses (0 = any)"], "bossMax", 0, -76, 270)
+
+    BuildCategoryBlocks(bBox, "raid")
+
+    p:SetScript("OnShow", function()
         local raids = ns.CurrentRaidGroups()
         rBox.empty:SetShown(#raids == 0)
-        rows = FillChecks(raidChecks, raids,
+        local rows = FillChecks(raidChecks, raids,
             function(e) return ns.db.raidShow[e.key] end,
             function(e, v) ns.db.raidShow[e.key] = v end)
         rBox:SetHeight(24 + math.max(rows, 1) * 24)
@@ -362,11 +499,9 @@ local function BuildContentPage(p)
 end
 
 local TABS = {
-    { key = "filter", label = L["Filter"],   build = BuildFilterPage },
-    { key = "seller", label = L["Seller"],   build = BuildSellerPage },
-    { key = "flags",  label = L["Flags"],   build = BuildFlagsPage },
-    { key = "apps",   label = L["Applicants"], build = BuildApplicantsPage },
-    { key = "content", label = L["Content"], build = BuildContentPage },
+    { key = "general",  label = L["General"],  build = BuildGeneralPage },
+    { key = "dungeons", label = L["Dungeons"], build = BuildDungeonsPage },
+    { key = "raids",    label = L["Raids"],    build = BuildRaidsPage },
 }
 
 local function SelectTab(key)
@@ -381,7 +516,7 @@ end
 
 local function Build()
     frame = CreateFrame("Frame", "PremadeCompassConfig", UIParent)
-    frame:SetSize(520, 500)
+    frame:SetSize(520, 612)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetMovable(true)
@@ -442,8 +577,8 @@ local function Build()
     local x0 = 12
     for i, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, frame)
-        b:SetSize(98, 26)
-        b:SetPoint("TOPLEFT", x0 + (i - 1) * 100, -36)
+        b:SetSize(160, 26)
+        b:SetPoint("TOPLEFT", x0 + (i - 1) * 164, -36)
         b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         b.label:SetPoint("CENTER")
         b.label:SetText(t.label)
@@ -468,19 +603,32 @@ local function Build()
         t.build(p)
     end
 
+    frame:SetScript("OnHide", CloseMenu)
     frame:SetScript("OnShow", function()
         for _, f in ipairs(refreshers) do f() end
         for _, f in ipairs(live) do f() end
     end)
-    SelectTab("filter")
+    SelectTab("general")
 end
 
 function ns.RefreshUI()
     if frame and frame:IsShown() then for _, f in ipairs(live) do f() end end
 end
 
+-- tab that fits what the group finder is showing right now (nil = no preference)
+function ns.ContextTab()
+    local sp = LFGListFrame and LFGListFrame.SearchPanel
+    if sp and sp.IsVisible and sp:IsVisible() then
+        local cat = sp.categoryID
+        if cat == (_G.GROUP_FINDER_CATEGORY_ID_RAIDS or 3) then return "raids" end
+        if cat == (_G.GROUP_FINDER_CATEGORY_ID_DUNGEONS or 2) then return "dungeons" end
+    end
+    return nil
+end
+
 function ns.ToggleConfig(tab, forceOpen)
     if not frame then Build() end
+    if not tab and not frame:IsShown() then tab = ns.ContextTab() end
     if tab and pages[tab] then SelectTab(tab) end
     if forceOpen then
         frame:Show()
@@ -488,6 +636,16 @@ function ns.ToggleConfig(tab, forceOpen)
         frame:Hide()
     else
         frame:Show()
+    end
+end
+
+-- follows the group finder: open on its list (if wished) and switch to the dungeon / raid tab
+local function FollowGroupFinder()
+    local tab = ns.ContextTab()
+    if frame and frame:IsShown() then
+        if tab and pages[tab] then SelectTab(tab) end
+    elseif ns.db and ns.db.autoOpen then
+        ns.ToggleConfig(tab, true)
     end
 end
 
@@ -545,6 +703,17 @@ local function CreateButton()
 end
 
 ns.OnReady(function()
+    local function later() C_Timer.After(0, FollowGroupFinder) end
+    pcall(function()
+        if LFGListFrame then
+            LFGListFrame:HookScript("OnShow", later)
+            local sp = LFGListFrame.SearchPanel
+            if sp then sp:HookScript("OnShow", later) end
+        end
+        if LFGListSearchPanel_SetCategory then
+            hooksecurefunc("LFGListSearchPanel_SetCategory", later)
+        end
+    end)
     local ok, err = pcall(CreateButton)
     if not ok then ns.Print("button error:", err) end
     if not btn and LFGListFrame then

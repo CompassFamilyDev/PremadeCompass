@@ -19,27 +19,29 @@ ns.defaults = {
 
     -- filter
     filterEnabled   = true,
-    hideBlocked     = true,   -- hide leaders from the block list
-    dedupeLeader    = false,  -- only keep the newest listing per leader (anti spam)
     hideFull        = true,   -- hide groups that are already full
     minimapShow     = true,   -- minimap button
     minimapAngle    = 215,
     hideDeclined    = true,   -- hide groups that declined me
-    hideExpert      = false,  -- hide groups with playstyle "Expert / Carry"
     needMyRole      = false,  -- only groups with a free slot for my role
     ilvlOk          = false,  -- only groups whose required ilvl <= mine
     needVoice       = false,
     autoAcceptOnly  = false,
     minScore        = 0,      -- min. leader M+ score
     maxAge          = 0,      -- max. listing age in minutes (0 = off)
-    appMode         = "off",  -- applicants of unwanted languages: off | hide | decline
-    appHiddenLangs  = {},     -- [langKey] = true
+    autoOpen        = false,  -- open the settings window together with the group finder list
     dungeonShow     = {},     -- [dungeon name] = true -> only these dungeons (empty = all)
     raidShow        = {},     -- [activityGroupKey] = true -> only these raids (empty = all)
     bossFresh       = false,  -- raids: only fresh IDs (0 bosses killed)
     bossMin         = 0,      -- raids: at least this many bosses killed (0 = off)
     bossMax         = 0,      -- raids: at most this many bosses killed (0 = off)
-    hiddenLangs     = {},     -- [langKey] = true -> hide leaders of that language
+    raidDiff        = {},     -- [14|15|16] = true -> only these raid difficulties (empty = all)
+    cat = {                   -- settings that exist once for dungeons and once for raids
+        dungeon = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
+                    appMode = "off", appHiddenLangs = {} },
+        raid    = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
+                    appMode = "off", appHiddenLangs = {} },
+    },
     sortMode        = "default", -- default | newest | score
     blocked         = {},     -- [leaderName] = true
 }
@@ -48,9 +50,49 @@ local function CopyDefaults(src, dst)
     for k, v in pairs(src) do
         if dst[k] == nil then
             if type(v) == "table" then dst[k] = CopyDefaults(v, {}) else dst[k] = v end
+        elseif type(v) == "table" and type(dst[k]) == "table" then
+            CopyDefaults(v, dst[k])
         end
     end
     return dst
+end
+
+-- versions before 1.2 had one set of seller / language / applicant settings: both categories start from it
+local function CopyTable(t)
+    local out = {}
+    if type(t) == "table" then for k, v in pairs(t) do out[k] = v end end
+    return out
+end
+local function MigrateCategories(db)
+    if type(db.cat) == "table" then return end
+    local function old()
+        return { hideBlocked = db.hideBlocked ~= false, dedupeLeader = db.dedupeLeader == true,
+                 hideExpert = db.hideExpert == true, hiddenLangs = CopyTable(db.hiddenLangs),
+                 appMode = db.appMode or "off", appHiddenLangs = CopyTable(db.appHiddenLangs) }
+    end
+    db.cat = { dungeon = old(), raid = old() }
+    for _, k in ipairs({ "hideBlocked", "dedupeLeader", "hideExpert", "hiddenLangs", "appMode", "appHiddenLangs" }) do db[k] = nil end
+end
+
+-- settings of a group finder category: raids have their own set, everything else uses the dungeon set
+function ns.Cat(categoryID)
+    local raid = categoryID ~= nil and categoryID == (_G.GROUP_FINDER_CATEGORY_ID_RAIDS or 3)
+    return ns.db.cat[raid and "raid" or "dungeon"]
+end
+
+-- settings for the applicants of MY group: by the category of my own listing
+function ns.AppCfg()
+    local category
+    local ok, entry = pcall(C_LFGList.GetActiveEntryInfo)
+    if ok and ns.AccessibleTable(entry) then
+        local ids = entry.activityIDs
+        local a = (ns.AccessibleTable(ids) and ids[1]) or entry.activityID
+        if type(a) == "number" and ns.Accessible(a) then
+            local ai = C_LFGList.GetActivityInfoTable(a)
+            if ns.AccessibleTable(ai) then category = ai.categoryID end
+        end
+    end
+    return ns.Cat(category)
 end
 
 -- Secret value helpers (Midnight / 12.x). On older clients nothing is secret.
@@ -122,7 +164,9 @@ f:SetScript("OnEvent", function(_, _, name)
             local old = (type(AusguckDB) == "table" and AusguckDB) or (type(PremadeHubDB) == "table" and PremadeHubDB)
             if old then PremadeCompassDB = old end
         end
-        PremadeCompassDB = CopyDefaults(ns.defaults, PremadeCompassDB or {})
+        PremadeCompassDB = PremadeCompassDB or {}
+        MigrateCategories(PremadeCompassDB)
+        PremadeCompassDB = CopyDefaults(ns.defaults, PremadeCompassDB)
         ns.db = PremadeCompassDB
     end
     TryReady()

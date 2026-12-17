@@ -46,44 +46,97 @@ function ns.ActivityOf(info)
     return nil
 end
 
+-- raid difficulty of an activity: 14 normal, 15 heroic, 16 mythic (nil if it cannot be told)
+local DIFF_BY_NAME
+local function DifficultyNames()
+    if DIFF_BY_NAME then return DIFF_BY_NAME end
+    DIFF_BY_NAME = { normal = 14, heroic = 15, mythic = 16 }
+    if GetDifficultyInfo then
+        for _, id in ipairs({ 14, 15, 16 }) do
+            local name = GetDifficultyInfo(id)
+            if type(name) == "string" and ns.Accessible(name) then DIFF_BY_NAME[name:lower()] = id end
+        end
+    end
+    return DIFF_BY_NAME
+end
+
+function ns.RaidDifficulty(ai)
+    if type(ai) ~= "table" then return nil end
+    local d = ai.difficultyID
+    if d == 14 or d == 15 or d == 16 then return d end
+    if ai.isMythicActivity then return 16 end
+    if type(ai.fullName) == "string" then
+        local suffix = ai.fullName:match("%((.-)%)%s*$")
+        if suffix then return DifficultyNames()[suffix:lower()] end
+    end
+    return nil
+end
+
+-- group with no free place: member count reached the maximum, or no role has a place left
+local function IsFull(resultID, info, ai)
+    local maxPlayers, members = ai.maxNumPlayers, info.numMembers
+    if type(maxPlayers) == "number" and maxPlayers > 0 and type(members) == "number" and members >= maxPlayers then
+        return true
+    end
+    local counts = C_LFGList.GetSearchResultMemberCounts(resultID)
+    if ns.AccessibleTable(counts) then
+        local t, h, d = counts.TANK_REMAINING, counts.HEALER_REMAINING, counts.DAMAGER_REMAINING
+        if type(t) == "number" and type(h) == "number" and type(d) == "number" and t + h + d == 0 then return true end
+    end
+    return false
+end
+
 -- main predicate ---------------------------------------------------------------------
 local function ShouldKeep(resultID, info, ctx)
     local db = ns.db
     if IsApplication(resultID) and not IsDeclined(resultID, info) then return true end
 
+    -- groups that were taken off the list ("removed from the list") are of no use
+    if ns.Accessible(info.isDelisted) and info.isDelisted then return false end
+
+    local act = ns.ActivityOf(info)
+    local ai = act and C_LFGList.GetActivityInfoTable(act)
+    local isDungeon = ai and ai.categoryID == ns.DUNGEON_CATEGORY
+    local isRaid = ai and ai.categoryID == ns.RAID_CATEGORY
+    local c = ns.Cat(ai and ai.categoryID) -- seller / language settings of this category
+
     local leader = info.leaderName
     local leaderOk = type(leader) == "string" and ns.Accessible(leader)
 
     -- seller / spam
-    if db.hideBlocked and leaderOk and db.blocked[leader] then
+    if c.hideBlocked and leaderOk and db.blocked[leader] then
         ctx.stats.blocked = ctx.stats.blocked + 1
         return false
     end
-    if db.dedupeLeader and leaderOk and ctx.newestByLeader[leader] ~= resultID then
+    if c.dedupeLeader and leaderOk and ctx.newestByLeader[leader] ~= resultID then
         ctx.stats.spam = ctx.stats.spam + 1
         return false
     end
-    if db.hideExpert and Enum.LFGEntryGeneralPlaystyle
+    if c.hideExpert and Enum.LFGEntryGeneralPlaystyle
        and info.generalPlaystyle == Enum.LFGEntryGeneralPlaystyle.Expert then
         return false
     end
 
-    local act = ns.ActivityOf(info)
-    local ai = act and C_LFGList.GetActivityInfoTable(act)
-
     -- dungeons: only the chosen season dungeons, whatever the difficulty
-    if next(db.dungeonShow) and ai and ai.categoryID == ns.DUNGEON_CATEGORY then
+    if next(db.dungeonShow) and isDungeon then
         if not db.dungeonShow[ns.PlainName(ai.fullName)] then
             ctx.stats.activity = ctx.stats.activity + 1
             return false
         end
     end
 
-    -- raids: chosen raid(s) and number of bosses already killed
-    if ai and ai.categoryID == ns.RAID_CATEGORY then
+    -- raids: chosen raid(s), difficulty and number of bosses already killed
+    if isRaid then
         if next(db.raidShow) and not db.raidShow[ns.GroupKey(act, ai)] then
             ctx.stats.activity = ctx.stats.activity + 1
             return false
+        end
+        if next(db.raidDiff) then
+            local d = ns.RaidDifficulty(ai)
+            if d and not db.raidDiff[d] then
+                ctx.stats.activity = ctx.stats.activity + 1
+                return false
+            end
         end
         if db.bossFresh or db.bossMin > 0 or db.bossMax > 0 then
             local killed = C_LFGList.GetSearchResultEncounterInfo(resultID)
@@ -98,17 +151,14 @@ local function ShouldKeep(resultID, info, ctx)
     end
 
     -- full groups (all places taken)
-    if db.hideFull and ai then
-        local maxPlayers, members = ai.maxNumPlayers, info.numMembers
-        if type(maxPlayers) == "number" and maxPlayers > 0 and type(members) == "number" and members >= maxPlayers then
-            ctx.stats.full = ctx.stats.full + 1
-            return false
-        end
+    if db.hideFull and ai and IsFull(resultID, info, ai) then
+        ctx.stats.full = ctx.stats.full + 1
+        return false
     end
 
     -- regular filters
     if db.hideDeclined and IsDeclined(resultID, info) then return false end
-    if db.minScore > 0 and (info.leaderOverallDungeonScore or 0) < db.minScore then return false end
+    if db.minScore > 0 and isDungeon and (info.leaderOverallDungeonScore or 0) < db.minScore then return false end
     if db.maxAge > 0 and (info.age or 0) > db.maxAge * 60 then return false end
     if db.needVoice and (info.voiceChat == nil or info.voiceChat == "") then return false end
     if db.autoAcceptOnly and not info.autoAccept then return false end
@@ -117,9 +167,9 @@ local function ShouldKeep(resultID, info, ctx)
         local counts = C_LFGList.GetSearchResultMemberCounts(resultID)
         if counts and (counts[ROLE_REMAINING[ctx.role]] or 0) <= 0 then return false end
     end
-    if next(db.hiddenLangs) and leaderOk then
+    if next(c.hiddenLangs) and leaderOk then
         local lang = ns.LanguageOf(leader)
-        if lang and db.hiddenLangs[lang] then return false end
+        if lang and c.hiddenLangs[lang] then return false end
     end
 
     return true
@@ -291,7 +341,21 @@ local function SetupReplacementListClicks()
     end))
 end
 
+-- a group that fills up or is removed after the search ran: filter again (once, a moment after the last change)
+local pendingRefilter
+local function QueueRefilter()
+    if pendingRefilter then return end
+    pendingRefilter = true
+    C_Timer.After(0.4, function()
+        pendingRefilter = false
+        if ns.db and ns.db.filterEnabled then ns.Refilter() end
+    end)
+end
+
 ns.OnReady(function()
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
+    ev:SetScript("OnEvent", ns.Safe(QueueRefilter))
     SetupReplacementListClicks()
     hooksecurefunc("LFGListSearchPanel_UpdateResultList", ns.Safe(OnUpdateResultList))
     if LFGListSearchEntry_OnClick then
