@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.1.0 (2026-12-17)
+
+- Work with EllesmereUI Group Finder, applicant filter fix, remove third-party credits / Funktioniert mit EllesmereUI-Gruppensuche, Bewerber-Filter korrigiert, Fremd-Credits entfernt
+
 ## v1.0.4 (2026-12-17)
 
 - season
