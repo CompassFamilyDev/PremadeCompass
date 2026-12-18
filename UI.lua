@@ -349,6 +349,7 @@ local function BuildGeneralPage(p)
 
     Section(p, L["Other"], -128)
     Check(p, L["Show minimap button"], "minimapShow", 0, -152)
+    Check(p, L["Show the leader's M+ score in the group list"], "scoreList", 244, -152)
     Check(p, L["Open the settings together with the group list"], "autoOpen", 0, -176)
     Number(p, L["Max. listing age in min. (0 = off)"], "maxAge", 0, -200, 214)
     Cycle(p, L["Sorting"], 290, -200, 198,

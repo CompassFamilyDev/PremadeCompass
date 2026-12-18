@@ -113,6 +113,38 @@ local function OnSearchEntryUpdate(self)
     end
 end
 
+-- leader's M+ score shown in the row itself (no hover needed)
+local function ScoreOfEntry(resultID)
+    if type(resultID) ~= "number" or not ns.Accessible(resultID) then return nil end
+    if not C_LFGList.HasSearchResultInfo(resultID) then return nil end
+    local info = C_LFGList.GetSearchResultInfo(resultID)
+    if not ns.AccessibleTable(info) then return nil end
+    local s = info.leaderOverallDungeonScore
+    if type(s) == "number" and ns.Accessible(s) and s > 0 then return s end
+end
+
+local function OnSearchEntryScore(self)
+    if self.PHScore then self.PHScore:SetText("") end
+    if not ns.db.scoreList then return end
+    local score = ScoreOfEntry(self.resultID)
+    if not score then return end
+    if not self.PHScore then
+        -- bottom right corner of the row: free space (no title text), clear of the member icons
+        self.PHScore = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        self.PHScore:SetPoint("BOTTOMRIGHT", self, "BOTTOMRIGHT", -10, 5)
+        self.PHScore:SetJustifyH("RIGHT")
+        self.PHScore:SetShadowColor(0, 0, 0, 1)
+        self.PHScore:SetShadowOffset(1, -1)
+    end
+    local r, g, b = 1, 1, 1
+    if C_ChallengeMode and C_ChallengeMode.GetDungeonScoreRarityColor then
+        local col = C_ChallengeMode.GetDungeonScoreRarityColor(score)
+        if col and col.GetRGB then r, g, b = col:GetRGB() end
+    end
+    self.PHScore:SetTextColor(r, g, b)
+    self.PHScore:SetText(tostring(score))
+end
+
 -- 2) tooltip of a group in the search list --------------------------------------
 local function OnSearchTooltip(tooltip, resultID)
     local db = ns.db
@@ -176,6 +208,7 @@ end
 
 ns.OnReady(function()
     hooksecurefunc("LFGListSearchEntry_Update", ns.Safe(OnSearchEntryUpdate))
+    hooksecurefunc("LFGListSearchEntry_Update", ns.Safe(OnSearchEntryScore))
     hooksecurefunc("LFGListUtil_SetSearchEntryTooltip", ns.Safe(OnSearchTooltip))
     if LFGListApplicationViewer_UpdateApplicantMember then
         hooksecurefunc("LFGListApplicationViewer_UpdateApplicantMember", ns.Safe(OnApplicantMember))

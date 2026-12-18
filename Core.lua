@@ -9,6 +9,7 @@ _G.PremadeCompass = ns
 ns.defaults = {
     -- flags
     flagList        = true,   -- flag next to the group name in the list
+    scoreList       = true,   -- leader's M+ score in the group list rows
     flagTooltip     = true,   -- flag line in the group tooltip
     flagName        = true,   -- country name next to flag in tooltips
     flagForeignOnly = false,  -- hide flag if same language as my realm
