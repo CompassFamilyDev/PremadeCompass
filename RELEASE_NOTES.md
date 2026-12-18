@@ -1,3 +1,3 @@
-# PremadeCompass v1.2.0
+# PremadeCompass v1.2.1
 
-- New tabs General, Dungeons and Raids, raid difficulty filter, language drop-downs, refresh button, party-aware role filter, fixes for full and delisted groups, EllesmereUI support / Neue Reiter Allgemein, Dungeons und Raids, Raid-Schwierigkeitsfilter, Sprach-Dropdowns, Aktualisieren-Button, Rollenfilter für die ganze Gruppe, Korrektur für volle und abgemeldete Gruppen, EllesmereUI-Unterstützung
+- Show the leader's M+ score directly in the group list rows / M+-Wertung des Leiters direkt in der Gruppenliste anzeigen
