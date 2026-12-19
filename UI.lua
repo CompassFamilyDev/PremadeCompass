@@ -22,6 +22,79 @@ local C = {
     good    = { 0.40, 0.85, 0.50 },
 }
 
+local D = {}
+for k, v in pairs(C) do D[k] = v end   -- the dark default; also used by the header button
+
+local SKINS = {
+    dark = D,
+    midnight = {
+        bg = { 0.03, 0.05, 0.10, 0.97 }, header = { 0.06, 0.09, 0.17, 1 }, panel = { 0.02, 0.03, 0.07, 0.9 },
+        control = { 0.09, 0.13, 0.24, 1 }, hover = { 0.14, 0.20, 0.36, 1 }, accent = { 0.45, 0.75, 1.00, 1 },
+    },
+    light = {
+        bg = { 0.86, 0.86, 0.88, 0.98 }, header = { 0.76, 0.77, 0.80, 1 }, panel = { 0.96, 0.96, 0.97, 0.95 },
+        control = { 0.80, 0.81, 0.84, 1 }, hover = { 0.70, 0.72, 0.78, 1 }, edge = { 0.40, 0.40, 0.45, 1 },
+        accent = { 0.10, 0.35, 0.80, 1 }, text = { 0.08, 0.08, 0.10 }, own = { 0.25, 0.27, 0.32 },
+        dim = { 0.42, 0.44, 0.50 }, danger = { 0.80, 0.15, 0.15 },
+    },
+    classic = { -- the old WoW look: parchment dialog, gold
+        classic = true,
+        bg = { 0, 0, 0, 1 }, header = { 0, 0, 0, 0 }, panel = { 0, 0, 0, 0.55 },
+        control = { 0.22, 0.16, 0.07, 1 }, hover = { 0.40, 0.30, 0.12, 1 }, edge = { 0.45, 0.35, 0.15, 1 },
+        accent = { 1.00, 0.82, 0.00, 1 }, text = { 0.96, 0.92, 0.82 }, own = { 0.80, 0.70, 0.50 },
+        dim = { 0.58, 0.52, 0.40 },
+    },
+}
+local SKIN_ORDER = { "dark", "midnight", "light", "classic" }
+
+local function ApplySkin(name)
+    for k in pairs(C) do C[k] = nil end
+    for k, v in pairs(D) do C[k] = v end
+    for k, v in pairs(SKINS[name] or D) do C[k] = v end
+end
+
+local function AccHex()
+    return string.format("|cff%02x%02x%02x", C.accent[1] * 255, C.accent[2] * 255, C.accent[3] * 255)
+end
+
+-- fonts: each client ships its own files; the sets below only use files that carry that client's letters
+local FONT_SETS = {
+    default = { { "arial", "Arial Narrow", "Fonts\\ARIALN.TTF" }, { "friz", "Friz Quadrata", "Fonts\\FRIZQT__.TTF" },
+                { "skurri", "Skurri", "Fonts\\skurri.ttf" }, { "morpheus", "Morpheus", "Fonts\\MORPHEUS.TTF" } },
+    ruRU = { { "arial", "Arial Narrow", "Fonts\\ARIALN.TTF" }, { "friz", "Friz Quadrata", "Fonts\\FRIZQT___CYR.TTF" },
+             { "skurri", "Skurri", "Fonts\\SKURRI_CYR.TTF" }, { "morpheus", "Morpheus", "Fonts\\MORPHEUS_CYR.TTF" } },
+    koKR = { { "arial", "2002", "Fonts\\2002.TTF" }, { "friz", "2002 Bold", "Fonts\\2002B.TTF" },
+             { "skurri", "K Damage", "Fonts\\K_Damage.TTF" }, { "morpheus", "K Pagetext", "Fonts\\K_Pagetext.TTF" } },
+    zhCN = { { "arial", "ARHei", "Fonts\\ARHei.ttf" }, { "friz", "ARKai T", "Fonts\\ARKai_T.ttf" },
+             { "skurri", "ARKai C", "Fonts\\ARKai_C.ttf" } },
+    zhTW = { { "arial", "bHEI00M", "Fonts\\bHEI00M.ttf" }, { "friz", "bHEI01B", "Fonts\\bHEI01B.ttf" },
+             { "skurri", "bLEI00D", "Fonts\\bLEI00D.ttf" }, { "morpheus", "arheiuhk", "Fonts\\arheiuhk_bd.ttf" } },
+}
+local FONTSET = FONT_SETS[GetLocale()] or FONT_SETS.default
+local FONT_PATH, FONT_NAME, FONT_ORDER = {}, {}, { "default" }
+for _, f in ipairs(FONTSET) do
+    FONT_PATH[f[1]], FONT_NAME[f[1]] = f[3], f[2]
+    FONT_ORDER[#FONT_ORDER + 1] = f[1]
+end
+
+local function StyleFont(fs)
+    local cfg = ns.db and ns.db.ui
+    if not cfg then return end
+    local path, size, flags = fs:GetFont()
+    if not (path and size) then return end
+    local want = FONT_PATH[cfg.font]
+    if want and fs:SetFont(want, size, flags) then return end -- file missing: SetFont fails, keep the game font
+    fs:SetFont(path, size, flags)
+end
+
+local function NewFS(parent, template)
+    local fs = parent:CreateFontString(nil, "OVERLAY", template)
+    StyleFont(fs)
+    if template:find("^GameFontHighlight") then fs:SetTextColor(unpack(C.text))
+    elseif template:find("^GameFontDisable") then fs:SetTextColor(unpack(C.dim)) end
+    return fs
+end
+
 local frame, pages, tabs = nil, {}, {}
 local refreshers = {}  -- full refresh when the window opens
 local live = {}        -- cheap refresh after every setting change
@@ -49,7 +122,7 @@ local function EdgeColor(f, c)
 end
 
 local function Text(parent, str, x, y, color, width, font)
-    local fs = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlightSmall")
+    local fs = NewFS(parent, font or "GameFontHighlightSmall")
     fs:SetPoint("TOPLEFT", x, y)
     fs:SetJustifyH("LEFT")
     fs:SetTextColor(unpack(color or C.own))
@@ -68,10 +141,20 @@ local function Section(parent, str, y)
 end
 
 local function FlatButton(parent, label, w, h)
+    if C.classic then -- Blizzard's own red/gold button, like the group finder uses
+        local ok, pb = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
+        if ok and pb then
+            pb:SetSize(w, h or 22)
+            pb.label = pb:GetFontString()
+            pb.label:SetText(label)
+            StyleFont(pb.label)
+            return pb
+        end
+    end
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w, h or 22)
     Flat(b, C.control)
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.label = NewFS(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
     b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(unpack(C.hover)); EdgeColor(self, C.accent) end)
@@ -84,9 +167,11 @@ local function FlatEdit(parent, w, placeholder)
     box:SetSize(w, 22)
     Flat(box, C.panel)
     box:SetFontObject(ChatFontNormal)
+    StyleFont(box)
+    box:SetTextColor(unpack(C.text))
     box:SetTextInsets(7, 7, 0, 0)
     box:SetAutoFocus(false)
-    box.hint = box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    box.hint = NewFS(box, "GameFontDisableSmall")
     box.hint:SetPoint("LEFT", 8, 0)
     box.hint:SetText(placeholder or "")
     box:SetScript("OnEscapePressed", box.ClearFocus)
@@ -109,7 +194,7 @@ local function Check(parent, label, key, x, y, get, set)
     tex:SetPoint("TOPLEFT", 3, -3)
     tex:SetPoint("BOTTOMRIGHT", -3, 3)
     tex:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
-    local fs = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local fs = NewFS(cb, "GameFontHighlightSmall")
     fs:SetPoint("LEFT", cb, "RIGHT", 7, 0)
     fs:SetText(label)
     fs:SetTextColor(unpack(C.text))
@@ -156,7 +241,7 @@ end
 local function Cycle(parent, label, x, y, w, values, order, get, set)
     local b = FlatButton(parent, "", w, 22)
     b:SetPoint("TOPLEFT", x, y)
-    local function upd() b.label:SetText(label .. ": |cff55a0ff" .. (values[get()] or tostring(get())) .. "|r") end
+    local function upd() b.label:SetText(label .. ": " .. AccHex() .. "" .. (values[get()] or tostring(get())) .. "|r") end
     b:SetScript("OnClick", function()
         local cur, idx = get(), 1
         for i, k in ipairs(order) do if k == cur then idx = i end end
@@ -192,7 +277,7 @@ local function MenuRow(i)
     r.fill:SetSize(8, 8)
     r.fill:SetPoint("CENTER", r.box)
     r.fill:SetColorTexture(unpack(C.accent))
-    r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    r.text = NewFS(r, "GameFontHighlightSmall")
     r.text:SetPoint("LEFT", r.box, "RIGHT", 8, 0)
     r.text:SetTextColor(unpack(C.text))
     r:SetScript("OnEnter", function(self) self.hl:Show() end)
@@ -230,6 +315,7 @@ local function OpenMenu(anchor, items)
     end
     if menu:IsShown() and menu.anchor == anchor then CloseMenu() return end
     menu.anchor = anchor
+    menu:SetScale(frame and frame:GetScale() or 1)
     for i, it in ipairs(items) do
         local r = menu.rows[i]
         if not r then r = MenuRow(i); menu.rows[i] = r end
@@ -250,7 +336,7 @@ end
 local function Dropdown(parent, label, x, y, w, values, order, get, set)
     local b = FlatButton(parent, "", w, 22)
     b:SetPoint("TOPLEFT", x, y)
-    local function upd() b.label:SetText(label .. ": |cff55a0ff" .. (values[get()] or tostring(get())) .. "|r") end
+    local function upd() b.label:SetText(label .. ": " .. AccHex() .. "" .. (values[get()] or tostring(get())) .. "|r") end
     b:SetScript("OnClick", function(self)
         local items = {}
         for _, k in ipairs(order) do
@@ -278,7 +364,7 @@ local function LangDropdown(parent, label, x, y, w, hidden)
         local n, set = 0, hidden()
         for _, lang in ipairs(LANGS) do if not set[lang] then n = n + 1 end end
         local txt = (n == #LANGS and L["all"]) or (n == 0 and L["none"]) or (n .. "/" .. #LANGS)
-        b.label:SetText(label .. ": |cff55a0ff" .. txt .. "|r")
+        b.label:SetText(label .. ": " .. AccHex() .. "" .. txt .. "|r")
     end
     b:SetScript("OnClick", function(self)
         local items = {}
@@ -315,7 +401,7 @@ local function BuildBlockList(p, y)
         r:SetPoint("TOPLEFT", 0, y - 54 - (i - 1) * 22)
         r.label:ClearAllPoints()
         r.label:SetPoint("LEFT", 8, 0)
-        r.x = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        r.x = NewFS(r, "GameFontHighlightSmall")
         r.x:SetPoint("RIGHT", -8, 0)
         r.x:SetText("×")
         r.x:SetTextColor(unpack(C.danger))
@@ -349,7 +435,7 @@ local function BuildGeneralPage(p)
 
     Section(p, L["Other"], -128)
     Check(p, L["Show minimap button"], "minimapShow", 0, -152)
-    Check(p, L["Show the leader's M+ score in the group list"], "scoreList", 244, -152)
+    Check(p, L["M+ score in the group list"], "scoreList", 244, -152)
     Check(p, L["Open the settings together with the group list"], "autoOpen", 0, -176)
     Number(p, L["Max. listing age in min. (0 = off)"], "maxAge", 0, -200, 214)
     Cycle(p, L["Sorting"], 290, -200, 198,
@@ -409,7 +495,7 @@ local function DynChecks(parent, count, y0)
         local tex = cb:GetCheckedTexture()
         tex:ClearAllPoints(); tex:SetPoint("TOPLEFT", 3, -3); tex:SetPoint("BOTTOMRIGHT", -3, 3)
         tex:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
-        cb.text = cb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        cb.text = NewFS(cb, "GameFontHighlightSmall")
         cb.text:SetPoint("LEFT", cb, "RIGHT", 7, 0)
         cb.text:SetTextColor(unpack(C.text))
         cb:Hide()
@@ -441,7 +527,7 @@ local function RefreshButton(page)
     rb:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 0, 8)
     Flat(rb, C.panel, C.hover)
     EdgeColor(rb, C.accent)
-    rb.label = rb:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    rb.label = NewFS(rb, "GameFontHighlightSmall")
     rb.label:SetPoint("CENTER")
     rb.label:SetText(L["Refresh the list now"])
     rb:RegisterForClicks("AnyUp")
@@ -538,10 +624,98 @@ local function BuildRaidsPage(p)
     end)
 end
 
+-- appearance tab: scale, font, size, skin ------------------------------------------------------
+-- slider 60-150 %, scales the window live. The slider sits inside the window that gets scaled, so the
+-- mouse is mapped from where the drag started and the window is re-anchored to keep the slider in place.
+local function ScaleSlider(parent, x, y, w)
+    local label = NewFS(parent, "GameFontHighlightSmall")
+    label:SetPoint("TOPLEFT", x, y - 4)
+    local s = CreateFrame("Frame", nil, parent)
+    s:SetSize(w, 18)
+    s:SetPoint("TOPLEFT", x, y - 24)
+    s:EnableMouse(true)
+    local track = s:CreateTexture(nil, "BACKGROUND")
+    track:SetPoint("LEFT"); track:SetPoint("RIGHT"); track:SetHeight(4)
+    track:SetColorTexture(unpack(C.control))
+    local thumb = s:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(10, 18)
+    thumb:SetColorTexture(unpack(C.accent))
+    local MIN, MAX = 60, 150
+    local value = 100
+    local function snap(v) return math.max(MIN, math.min(MAX, math.floor(v / 5 + 0.5) * 5)) end
+    local function show()
+        label:SetText(L["Scale"] .. ": " .. AccHex() .. value .. " %|r")
+        thumb:ClearAllPoints()
+        thumb:SetPoint("CENTER", s, "LEFT", (value - MIN) / (MAX - MIN) * w, 0)
+    end
+    local function apply(v)
+        if v == value then return end
+        value = v
+        ns.db.ui.scale = v
+        if frame then
+            local es = frame:GetEffectiveScale()
+            local sl, st = s:GetLeft() * es, s:GetTop() * es
+            frame:SetScale(v / 100)
+            es = frame:GetEffectiveScale()
+            local nl, nt = s:GetLeft() * es, s:GetTop() * es
+            local point, rel, relPoint, px, py = frame:GetPoint()
+            if point then
+                frame:ClearAllPoints()
+                frame:SetPoint(point, rel, relPoint, px + (sl - nl) / es, py + (st - nt) / es)
+            end
+        end
+        show()
+    end
+    local drag
+    s:SetScript("OnMouseDown", function(self)
+        local es = self:GetEffectiveScale()
+        local cx = GetCursorPosition()
+        -- a click on the bar jumps there first
+        local f = math.max(0, math.min(1, (cx - self:GetLeft() * es) / (w * es)))
+        drag = { x0 = cx, px = w * es, f0 = f }
+        apply(snap(MIN + f * (MAX - MIN)))
+    end)
+    s:SetScript("OnMouseUp", function() drag = nil end)
+    s:SetScript("OnUpdate", function()
+        if not drag then return end
+        if not IsMouseButtonDown("LeftButton") then drag = nil return end
+        local f = math.max(0, math.min(1, drag.f0 + (GetCursorPosition() - drag.x0) / drag.px))
+        apply(snap(MIN + f * (MAX - MIN)))
+    end)
+    refreshers[#refreshers + 1] = function() value = snap(ns.db.ui.scale or 100); show() end
+    return s
+end
+
+local function BuildAppearancePage(p)
+    local ui = function() return ns.db.ui end
+    local function rebuild() C_Timer.After(0, function() ns.RebuildUI() end) end
+
+    Section(p, L["Window"], 0)
+    ScaleSlider(p, 0, -24, 238)
+    Dropdown(p, L["Skin"], 250, -28, 238,
+        { dark = L["Dark"], midnight = L["Midnight blue"], light = L["Light"], classic = L["Classic (old WoW look)"] },
+        SKIN_ORDER,
+        function() return ui().skin end, function(v) ui().skin = v; rebuild() end)
+
+    Section(p, L["Text"], -76)
+    local fontValues = { default = L["Game default"] }
+    for k, n in pairs(FONT_NAME) do fontValues[k] = n end
+    Dropdown(p, L["Font"], 0, -100, 238, fontValues, FONT_ORDER,
+        function() return FONT_PATH[ui().font] and ui().font or "default" end, function(v) ui().font = v; rebuild() end)
+
+    local reset = FlatButton(p, L["Reset appearance"], 200, 22)
+    reset:SetPoint("TOPLEFT", 0, -146)
+    reset:SetScript("OnClick", function()
+        ns.db.ui.scale, ns.db.ui.font, ns.db.ui.skin = 100, "default", "dark"
+        rebuild()
+    end)
+end
+
 local TABS = {
     { key = "general",  label = L["General"],  build = BuildGeneralPage },
     { key = "dungeons", label = L["Dungeons"], build = BuildDungeonsPage },
     { key = "raids",    label = L["Raids"],    build = BuildRaidsPage },
+    { key = "look",     label = L["Appearance"], build = BuildAppearancePage },
 }
 
 local function SelectTab(key)
@@ -555,7 +729,15 @@ local function SelectTab(key)
 end
 
 local function Build()
-    frame = CreateFrame("Frame", "PremadeCompassConfig", UIParent)
+    local cfg = ns.db.ui
+    ApplySkin(cfg.skin)
+    local blizz
+    if C.classic then -- the standard Blizzard window (gold-grey frame, dark inset), same look as the group finder
+        local ok, f = pcall(CreateFrame, "Frame", "PremadeCompassConfig", UIParent, "BasicFrameTemplateWithInset")
+        if ok and f then frame, blizz = f, true end
+    end
+    frame = frame or CreateFrame("Frame", "PremadeCompassConfig", UIParent, "BackdropTemplate")
+    frame:SetScale(math.max(0.5, math.min(2, (cfg.scale or 100) / 100)))
     frame:SetSize(520, 650)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
@@ -563,14 +745,25 @@ local function Build()
     frame:SetClampedToScreen(true)
     frame:EnableMouse(true)
     frame:Hide()
-    Flat(frame, C.bg)
+    local inset = 1
+    if blizz then
+        inset = 3
+    elseif C.classic then
+        inset = 4
+        frame:SetBackdrop({
+            bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+            tile = true, tileSize = 32, edgeSize = 16, insets = { left = 4, right = 4, top = 4, bottom = 4 },
+        })
+    else
+        Flat(frame, C.bg)
+    end
     tinsert(UISpecialFrames, "PremadeCompassConfig")
 
     -- header
     local h = CreateFrame("Frame", nil, frame)
-    h:SetPoint("TOPLEFT", 1, -1)
-    h:SetPoint("TOPRIGHT", -1, -1)
-    h:SetHeight(28)
+    h:SetPoint("TOPLEFT", inset, -inset)
+    h:SetPoint("TOPRIGHT", blizz and -26 or -inset, -inset)
+    h:SetHeight(blizz and 22 or 28) -- sits exactly in the Blizzard title bar
     h.t = h:CreateTexture(nil, "ARTWORK")
     h.t:SetAllPoints()
     h.t:SetColorTexture(unpack(C.header))
@@ -578,10 +771,10 @@ local function Build()
     h:RegisterForDrag("LeftButton")
     h:SetScript("OnDragStart", function() frame:StartMoving() end)
     h:SetScript("OnDragStop", function() frame:StopMovingOrSizing() end)
-    local title = h:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    local title = NewFS(h, "GameFontHighlight")
     title:SetPoint("LEFT", 10, 0)
     title:SetText("PremadeCompass")
-    local ver = h:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    local ver = NewFS(h, "GameFontDisableSmall")
     ver:SetPoint("LEFT", title, "RIGHT", 8, -1)
     ver:SetText("CompassFamily")
     local accent = frame:CreateTexture(nil, "ARTWORK")
@@ -589,11 +782,13 @@ local function Build()
     accent:SetPoint("TOPRIGHT", h, "BOTTOMRIGHT")
     accent:SetHeight(1)
     accent:SetColorTexture(unpack(C.accent))
+    if blizz then accent:Hide() end -- the Blizzard frame has its own title bar
     local close = CreateFrame("Button", nil, h)
     close:SetSize(28, 28)
     close:SetPoint("RIGHT")
-    local x = close:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
+    local x = NewFS(close, "GameFontHighlightLarge")
     x:SetPoint("CENTER", 0, 1); x:SetText("×"); x:SetTextColor(unpack(C.dim))
+    if blizz then close:Hide() end -- the Blizzard frame brings its own close button
     close:SetScript("OnEnter", function() x:SetTextColor(unpack(C.danger)) end)
     close:SetScript("OnLeave", function() x:SetTextColor(unpack(C.dim)) end)
     close:SetScript("OnClick", function() frame:Hide() end)
@@ -607,7 +802,7 @@ local function Build()
     local st = sw:GetCheckedTexture()
     st:ClearAllPoints(); st:SetPoint("TOPLEFT", 3, -3); st:SetPoint("BOTTOMRIGHT", -3, 3)
     st:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
-    local sl = sw:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local sl = NewFS(sw, "GameFontHighlightSmall")
     sl:SetPoint("LEFT", sw, "RIGHT", 6, 0)
     sl:SetText(L["Filter active"])
     sw:SetScript("OnClick", function(self) ns.db.filterEnabled = self:GetChecked() and true or false; ns.OnSettingChanged() end)
@@ -617,9 +812,9 @@ local function Build()
     local x0 = 12
     for i, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, frame)
-        b:SetSize(160, 26)
-        b:SetPoint("TOPLEFT", x0 + (i - 1) * 164, -36)
-        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        b:SetSize(120, 26)
+        b:SetPoint("TOPLEFT", x0 + (i - 1) * 124, -36)
+        b.label = NewFS(b, "GameFontHighlight")
         b.label:SetPoint("CENTER")
         b.label:SetText(t.label)
         b.line = b:CreateTexture(nil, "OVERLAY")
@@ -631,7 +826,7 @@ local function Build()
         tabs[i] = b
     end
     local sep = frame:CreateTexture(nil, "ARTWORK")
-    sep:SetPoint("TOPLEFT", 1, -62); sep:SetPoint("TOPRIGHT", -1, -62); sep:SetHeight(1)
+    sep:SetPoint("TOPLEFT", inset, -62); sep:SetPoint("TOPRIGHT", -inset, -62); sep:SetHeight(1)
     sep:SetColorTexture(1, 1, 1, 0.08)
 
     for _, t in ipairs(TABS) do
@@ -649,6 +844,27 @@ local function Build()
         for _, f in ipairs(live) do f() end
     end)
     SelectTab("general")
+end
+
+-- rebuild the window (skin / font / scale are applied while it is built)
+function ns.RebuildUI()
+    if not frame then return end
+    CloseMenu()
+    local shown, cur = frame:IsShown(), frame.current
+    local point, _, relPoint, px, py = frame:GetPoint()
+    frame:Hide()
+    frame:SetParent(nil)
+    for i, name in ipairs(UISpecialFrames) do
+        if name == "PremadeCompassConfig" then table.remove(UISpecialFrames, i) break end
+    end
+    _G.PremadeCompassConfig = nil
+    frame, pages, tabs, refreshers, live = nil, {}, {}, {}, {}
+    if menu then menu:Hide(); menu = nil end
+    Build()
+    frame:ClearAllPoints()
+    frame:SetPoint(point or "CENTER", UIParent, relPoint or "CENTER", px or 0, py or 0)
+    SelectTab(cur or "look")
+    if shown then frame:Show() end
 end
 
 function ns.RefreshUI()
@@ -696,10 +912,10 @@ function ns.UpdateStatus()
     local s = ns.stats
     if ns.db.filterEnabled then
         btn.label:SetText(string.format("PremadeCompass  |cff55a0ff%d|r/%d", s.after or 0, s.before or 0))
-        btn.label:SetTextColor(unpack(C.text))
+        btn.label:SetTextColor(unpack(D.text))
     else
         btn.label:SetText("PremadeCompass  " .. L["off"])
-        btn.label:SetTextColor(unpack(C.dim))
+        btn.label:SetTextColor(unpack(D.dim))
     end
     btn:SetWidth(math.max(90, btn.label:GetStringWidth() + 18))
 end
@@ -714,8 +930,8 @@ local function CreateButton()
     btn:SetClampedToScreen(true) -- stays visible even if the window sits at the screen top
     -- pinned to the top edge of the Dungeons & Raids window
     btn:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", -4, 1)
-    Flat(btn, C.header)
-    EdgeColor(btn, C.accent)
+    Flat(btn, D.header)
+    EdgeColor(btn, D.accent)
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetPoint("CENTER")
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -728,7 +944,7 @@ local function CreateButton()
         end
     end)
     btn:SetScript("OnEnter", function(self)
-        self.bg:SetColorTexture(unpack(C.hover))
+        self.bg:SetColorTexture(unpack(D.hover))
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:AddLine("PremadeCompass")
         GameTooltip:AddLine(L["Left click: settings"], 1, 1, 1)
@@ -738,7 +954,7 @@ local function CreateButton()
             s.blocked or 0, s.spam or 0), 0.7, 0.7, 0.7)
         GameTooltip:Show()
     end)
-    btn:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(C.header)); GameTooltip:Hide() end)
+    btn:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(D.header)); GameTooltip:Hide() end)
     ns.UpdateStatus()
 
 end

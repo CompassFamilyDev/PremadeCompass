@@ -37,6 +37,7 @@ ns.defaults = {
     bossMin         = 0,      -- raids: at least this many bosses killed (0 = off)
     bossMax         = 0,      -- raids: at most this many bosses killed (0 = off)
     raidDiff        = {},     -- [14|15|16] = true -> only these raid difficulties (empty = all)
+    ui = { scale = 100, font = "default", skin = "dark" }, -- settings window look
     cat = {                   -- settings that exist once for dungeons and once for raids
         dungeon = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
                     appMode = "off", appHiddenLangs = {} },
