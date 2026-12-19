@@ -2,7 +2,7 @@
 local _, ns = ...
 ns.SEASON = {
     season = { enUS = "MN Season 2" },
-    updated = "2026-12-18",
+    updated = "2026-12-19",
     dungeons = {
         { id = 588, name = { enUS = "Altar of Fangs" } },
         { id = 586, name = { enUS = "Den of Nalorakk" } },
