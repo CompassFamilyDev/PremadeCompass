@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.3.1 (2026-12-22)
+
+- New logo and addon icon / Neues Logo und Addon-Icon
+
 ## v1.3.0 (2026-12-19)
 
 - New Appearance tab: live scale slider (60-150%), skins (dark, midnight, light, classic WoW look) and fonts for every client language; leader M+ score in the group list / Neuer Reiter Darstellung: Skalierungsregler (60-150 %) mit Live-Vorschau, Skins (dunkel, Mitternachtsblau, hell, klassisches WoW-Design) und Schriftarten für jede Client-Sprache; M+-Wertung des Leiters in der Gruppenliste
