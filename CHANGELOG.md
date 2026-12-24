@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.4.0 (2026-12-24)
+
+- Tank filter, applicant M+ rating, chat messages, clearer tabs / Tank-Filter, Bewerber-M+-Wertung, Chatmeldungen, übersichtlichere Tabs
+
 ## v1.3.2 (2026-12-24)
 
 - Updated license / Lizenz aktualisiert

@@ -1,3 +1,3 @@
-# PremadeCompass v1.3.2
+# PremadeCompass v1.4.0
 
-- Updated license / Lizenz aktualisiert
+- Tank filter, applicant M+ rating, chat messages, clearer tabs / Tank-Filter, Bewerber-M+-Wertung, Chatmeldungen, übersichtlichere Tabs
