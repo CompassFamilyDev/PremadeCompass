@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.3.2 (2026-12-24)
+
+- Updated license / Lizenz aktualisiert
+
 ## v1.3.1 (2026-12-22)
 
 - New logo and addon icon / Neues Logo und Addon-Icon

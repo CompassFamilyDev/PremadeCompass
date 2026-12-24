@@ -1,3 +1,3 @@
-# PremadeCompass v1.3.1
+# PremadeCompass v1.3.2
 
-- New logo and addon icon / Neues Logo und Addon-Icon
+- Updated license / Lizenz aktualisiert
