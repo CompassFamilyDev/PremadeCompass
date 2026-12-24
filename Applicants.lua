@@ -1,21 +1,66 @@
 -------------------------------------------------------------------------------
--- PremadeCompass - applicant list (people applying to MY group): hide / auto-decline by language
+-- PremadeCompass - applicant list (people applying to MY group): hide / auto-decline by language or M+ score
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
+local L = ns.L
 
 local declined = {} -- applicantIDs already declined by us (avoid repeating the call)
+local told = {}     -- applicantID .. mode already announced in chat
 
--- true if the (first) member of this applicant speaks a language the user wants to avoid
+-- name and score of the first member below the score (nil if none). A missing or secret score never counts.
+local function BelowScore(applicantID, info, min)
+    local n = info.numMembers
+    if type(n) ~= "number" or not ns.Accessible(n) then return nil end
+    for i = 1, n do
+        local name, _, _, _, _, _, _, _, _, _, _, score = C_LFGList.GetApplicantMemberInfo(applicantID, i)
+        -- no name yet = member data not loaded
+        if ns.Accessible(name) and name ~= nil and ns.Accessible(score) and type(score) == "number" and score < min then
+            return name, score
+        end
+    end
+    return nil
+end
+
+local function LanguageName(lang)
+    local names = ns.COUNTRYNAMES
+    local loc = names and (names[GetLocale()] or names.enUS)
+    return (loc and loc[lang]) or lang
+end
+
+-- true if this applicant is unwanted: the (first) member speaks a language the user wants to avoid,
+-- or (Mythic+ listings) a member is below the minimum score.
+-- Returns false, or true plus the member's name and the reason.
 local function IsUnwanted(applicantID)
     local c = ns.AppCfg()
-    if not next(c.appHiddenLangs) then return false end
+    local min = ns.AppMinScore()
+    if not next(c.appHiddenLangs) and min == 0 then return false end
     local info = C_LFGList.GetApplicantInfo(applicantID)
     if not ns.AccessibleTable(info) then return false end
     -- only open applications; invited / declined / timed out entries stay as they are
     if info.applicationStatus ~= "applied" then return false end
-    local name = C_LFGList.GetApplicantMemberInfo(applicantID, 1)
-    local lang = ns.LanguageOf(name)
-    return lang ~= nil and c.appHiddenLangs[lang] == true
+    if next(c.appHiddenLangs) then
+        local name = C_LFGList.GetApplicantMemberInfo(applicantID, 1)
+        local lang = ns.LanguageOf(name)
+        if lang ~= nil and c.appHiddenLangs[lang] == true then
+            return true, name, string.format(L["language %s"], LanguageName(lang))
+        end
+    end
+    if min > 0 then
+        local name, score = BelowScore(applicantID, info, min)
+        if name then return true, name, string.format(L["M+ score %d < %d"], score, min) end
+    end
+    return false
+end
+
+-- one chat line per applicant and action
+local function Announce(applicantID, mode)
+    local key = applicantID .. mode
+    if not ns.db.appMessages or told[key] then return end
+    local unwanted, name, reason = IsUnwanted(applicantID)
+    if not unwanted then return end
+    told[key] = true
+    local text = mode == "decline" and L["Declining %s: %s"] or L["Hiding %s: %s"]
+    ns.Print(string.format(text, ns.Accessible(name) and tostring(name) or "?", reason))
 end
 
 -- Second safety net, independent of the list/redraw logic: every applicant row that Blizzard draws is
@@ -36,6 +81,7 @@ local function HideRow(row, applicantID)
     local hide = db and mode ~= "off" and not ns.IsRestricted() and IsUnwanted(applicantID)
     row:SetAlpha(hide and 0 or 1)
     if row.EnableMouse then row:EnableMouse(not hide) end
+    if hide then Announce(applicantID, mode) end
     if hide and mode == "decline" and not declined[applicantID] then
         declined[applicantID] = true
         C_LFGList.DeclineApplicant(applicantID)
@@ -94,6 +140,7 @@ local function Apply(viewer)
     for _, id in ipairs(viewer.applicants) do
         if IsUnwanted(id) then
             changed = true
+            Announce(id, ns.AppCfg().appMode)
             if ns.AppCfg().appMode == "decline" and not declined[id] then
                 declined[id] = true
                 C_LFGList.DeclineApplicant(id)
@@ -139,9 +186,11 @@ function ns.DebugApplicants()
         local ok = ns.AccessibleTable(info)
         local name = ok and C_LFGList.GetApplicantMemberInfo(id, 1)
         local lang = type(name) == "string" and ns.LanguageOf(name) or nil
+        local score = ok and select(12, C_LFGList.GetApplicantMemberInfo(id, 1))
         ns.Print(id, "status:", ok and tostring(info.applicationStatus) or "no access", "pending:",
             ok and tostring(info.pendingApplicationStatus) or "-", "name:", ok and ns.Accessible(name) and tostring(name) or "?",
-            "lang:", tostring(lang), "hidden:", tostring(lang and ns.AppCfg().appHiddenLangs[lang] == true))
+            "lang:", tostring(lang), "score:", ns.Accessible(score) and tostring(score) or "?",
+            "min:", ns.AppMinScore(), "unwanted:", tostring(IsUnwanted(id)))
     end
 end
 
@@ -164,6 +213,7 @@ local function InstallApplicantsApiFilter()
             for _, id in ipairs(ids) do
                 if type(id) ~= "number" then return ids end
                 if IsUnwanted(id) then
+                    Announce(id, ns.AppCfg().appMode)
                     if ns.AppCfg().appMode == "decline" and not declined[id] then
                         declined[id] = true
                         C_LFGList.DeclineApplicant(id)
@@ -193,6 +243,12 @@ function ns.RefreshApplicants()
 end
 
 ns.OnReady(function()
+    -- applicant IDs start again with every new listing: forget the old ones when mine is gone
+    local ev = CreateFrame("Frame")
+    ev:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
+    ev:SetScript("OnEvent", ns.Safe(function()
+        if not C_LFGList.HasActiveEntryInfo() then wipe(declined); wipe(told) end
+    end))
     InstallApplicantsApiFilter()
     if not (LFGListApplicationViewer_UpdateResultList and LFGListApplicationViewer_UpdateResults) then
         ns.Debug("applicant viewer functions not found - applicant filter disabled")

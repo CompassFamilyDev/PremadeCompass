@@ -207,13 +207,18 @@ local function Check(parent, label, key, x, y, get, set)
 end
 
 -- number field bound to ns.db[key]
-local function Number(parent, label, key, x, y, boxX)
+local function Number(parent, label, key, x, y, boxX, onChange)
     Text(parent, label, x, y - 4, C.text)
     local box = FlatEdit(parent, 56)
     box:SetPoint("TOPLEFT", x + (boxX or 190), y)
     box:SetNumeric(true)
     box:SetMaxLetters(5)
-    local function commit(self) ns.db[key] = tonumber(self:GetText()) or 0; ns.OnSettingChanged() end
+    local function commit(self)
+        local old, new = ns.db[key], tonumber(self:GetText()) or 0
+        ns.db[key] = new
+        if onChange and new ~= old then onChange(new) end
+        ns.OnSettingChanged()
+    end
     box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     box:HookScript("OnEditFocusLost", commit)
     refreshers[#refreshers + 1] = function() box:SetText(tostring(ns.db[key] or 0)) end
@@ -432,6 +437,7 @@ local function BuildGeneralPage(p)
     Check(p, L["with auto-accept"], "autoAcceptOnly", 0, -96)
     Check(p, L["hide full groups"], "hideFull", 244, -24)
     Check(p, L["hide groups that declined me"], "hideDeclined", 244, -48)
+    Check(p, L["that already have a tank"], "hasTank", 244, -72)
 
     Section(p, L["Other"], -128)
     Check(p, L["Show minimap button"], "minimapShow", 0, -152)
@@ -458,28 +464,57 @@ local function BuildGeneralPage(p)
     BuildBlockList(p, -364)
 end
 
--- shared block of the dungeon and raid tabs: seller & spam, languages, applicants
+-- shared blocks of the dungeon and raid tabs: first everything about searching groups,
+-- below it everything about people applying to my own group
 local function BuildCategoryBlocks(anchor, category)
     local cfg = function() return ns.db.cat[category] end
-    local sBox = CreateFrame("Frame", nil, anchor:GetParent())
-    sBox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10); sBox:SetSize(W, 96)
-    Section(sBox, L["Seller & spam"], 0)
-    Check(sBox, L["hide blocked leaders"], nil, 0, -24, function() return cfg().hideBlocked end, function(v) cfg().hideBlocked = v end)
-    Check(sBox, L["only the newest listing per leader (anti-spam)"], nil, 0, -48, function() return cfg().dedupeLeader end, function(v) cfg().dedupeLeader = v end)
-    Check(sBox, L["hide playstyle \"Expert\""], nil, 0, -72, function() return cfg().hideExpert end, function(v) cfg().hideExpert = v end)
+    local dungeon = category == "dungeon"
 
-    local lBox = CreateFrame("Frame", nil, anchor:GetParent())
-    lBox:SetPoint("TOPLEFT", sBox, "BOTTOMLEFT", 0, -10); lBox:SetSize(W, 110)
-    Section(lBox, L["Languages"], 0)
-    LangDropdown(lBox, L["Group languages"], 0, -26, 238, function() return cfg().hiddenLangs end)
-    LangDropdown(lBox, L["Applicant languages"], 250, -26, 238, function() return cfg().appHiddenLangs end)
-    Dropdown(lBox, L["Unwanted applicants"], 250, -56, 238,
+    local sBox = CreateFrame("Frame", nil, anchor:GetParent())
+    sBox:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -10)
+    Section(sBox, L["Group search"], 0)
+    local y = -24
+    if dungeon then
+        Number(sBox, L["Min. M+ score (0 = off)"], "minScore", 0, y)
+        y = y - 28
+    end
+    LangDropdown(sBox, L["Group languages"], 0, y, 300, function() return cfg().hiddenLangs end)
+    y = y - 30
+    Check(sBox, L["hide blocked leaders"], nil, 0, y, function() return cfg().hideBlocked end, function(v) cfg().hideBlocked = v end)
+    Check(sBox, L["only the newest listing per leader (anti-spam)"], nil, 0, y - 22, function() return cfg().dedupeLeader end, function(v) cfg().dedupeLeader = v end)
+    Check(sBox, L["hide playstyle \"Expert\""], nil, 0, y - 44, function() return cfg().hideExpert end, function(v) cfg().hideExpert = v end)
+    sBox:SetSize(W, 58 - y)
+
+    local aBox = CreateFrame("Frame", nil, anchor:GetParent())
+    aBox:SetPoint("TOPLEFT", sBox, "BOTTOMLEFT", 0, -10)
+    Section(aBox, L["Applicants to your group"], 0)
+    y = -24
+    if dungeon then
+        -- a minimum does nothing while unwanted applicants are "off": switch to "hide" (never to "decline")
+        Number(aBox, L["Min. applicant score (0 = off)"], "appMinScore", 0, y, nil, function(v)
+            local c = cfg()
+            if v > 0 and c.appMode == "off" then
+                c.appMode = "hide"
+                for _, f in ipairs(refreshers) do f() end
+            end
+        end)
+        y = y - 28
+    end
+    LangDropdown(aBox, L["Applicant languages"], 0, y, 300, function() return cfg().appHiddenLangs end)
+    Dropdown(aBox, L["Unwanted applicants"], 0, y - 28, 300,
         { off = L["off"], hide = L["hide"], decline = L["decline automatically"] },
         { "off", "hide", "decline" },
         function() return cfg().appMode end, function(v) cfg().appMode = v end)
-    Text(lBox, L["Ticked languages are shown (groups) or wanted (applicants). Unwanted applicants: \"hide\" only removes them from your list, \"decline\" declines them for you."],
-        0, -86, C.dim, W, "GameFontDisableSmall")
-    return lBox
+    Check(aBox, L["chat message"], nil, 316, y - 32, function() return ns.db.appMessages end, function(v)
+        ns.db.appMessages = v
+        for _, f in ipairs(refreshers) do f() end -- the same switch is on the other list tab
+    end)
+    local hint = dungeon
+        and L["The score is Blizzard's M+ rating (not Raider.IO) and counts only for your own Mythic+ group; every member of an application must reach it. \"hide\" removes unwanted applicants from your list, \"decline\" declines them."]
+        or L["Ticked languages are wanted. \"hide\" removes unwanted applicants from your list, \"decline\" declines them."]
+    Text(aBox, hint, 0, y - 58, C.dim, W, "GameFontDisableSmall")
+    aBox:SetSize(W, 96 - y)
+    return aBox
 end
 
 -- pool of check boxes whose labels are filled in later
@@ -569,12 +604,7 @@ local function BuildDungeonsPage(p)
     dBox.empty = Text(dBox, L["No season dungeons found – open the dungeon search once and come back."],
         0, -44, C.dim, W, "GameFontDisableSmall")
 
-    local mBox = CreateFrame("Frame", nil, p)
-    mBox:SetPoint("TOPLEFT", dBox, "BOTTOMLEFT", 0, -10); mBox:SetSize(W, 52)
-    Section(mBox, L["Limits"], 0)
-    Number(mBox, L["Min. M+ score (0 = off)"], "minScore", 0, -24)
-
-    BuildCategoryBlocks(mBox, "dungeon")
+    BuildCategoryBlocks(dBox, "dungeon")
 
     p:SetScript("OnShow", function()
         local dungeons = ns.SeasonDungeons()

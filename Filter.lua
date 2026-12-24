@@ -183,6 +183,17 @@ local function ShouldKeep(resultID, info, ctx)
         return false
     end
 
+    -- only groups that already have a tank. In a dungeon there is just one tank place, so this cannot be
+    -- combined with "free slot for my role" when I (or my party) bring the tank: skip it then.
+    if db.hasTank and (isDungeon or isRaid)
+       and not (isDungeon and db.needMyRole and ctx.need and ctx.need.TANK > 0) then
+        local counts = C_LFGList.GetSearchResultMemberCounts(resultID)
+        if ns.AccessibleTable(counts) then
+            local tanks = counts.TANK
+            if type(tanks) == "number" and ns.Accessible(tanks) and tanks == 0 then return false end
+        end
+    end
+
     -- regular filters
     if db.hideDeclined and IsDeclined(resultID, info) then return false end
     if db.minScore > 0 and isDungeon and (info.leaderOverallDungeonScore or 0) < db.minScore then return false end

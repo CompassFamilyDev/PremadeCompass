@@ -9,11 +9,12 @@ World of Warcraft: Midnight · Retail
 
 ## Features
 
-- **Group filters**: free slot for your role, item level, voice chat, auto-accept, minimum Mythic+ score and listing age; the leader's M+ score is shown right in the list. Hide full groups or groups that declined you, sort by newest or highest score.
+- **Group filters**: free slot for your role, tank already in the group, item level, voice chat, auto-accept, minimum Mythic+ score and listing age; the leader's M+ score is shown right in the list. Hide full groups or groups that declined you, sort by newest or highest score.
 - **Content filters**: Mythic+ dungeons and raids of the current season, number of bosses already killed or fresh lockouts only.
 - **Country flags** in the group list, tooltips, for applicants and in player tooltips.
 - **Seller and spam blocking**: Shift + Alt + click blocks a leader; optionally show only the newest listing per leader.
 - **Language filters**: hide leaders by language, hide or automatically decline applicants.
+- **Applicant M+ score**: minimum Blizzard Mythic+ rating for applicants to your own Mythic+ group. Optional chat message when someone is hidden or declined.
 - **Appearance**: live window scale, four skins (dark, midnight, light, classic WoW look) and fonts for every client language.
 - **Season data** checked daily and shipped with addon updates.
 - **All client languages.** Open the settings with `/pc`.

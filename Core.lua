@@ -25,10 +25,13 @@ ns.defaults = {
     minimapAngle    = 215,
     hideDeclined    = true,   -- hide groups that declined me
     needMyRole      = false,  -- only groups with a free slot for my role
+    hasTank         = false,  -- dungeons / raids: only groups that already have a tank
     ilvlOk          = false,  -- only groups whose required ilvl <= mine
     needVoice       = false,
     autoAcceptOnly  = false,
     minScore        = 0,      -- min. leader M+ score
+    appMinScore     = 0,      -- min. M+ score of applicants to my Mythic+ listing (0 = off)
+    appMessages     = true,   -- chat message when an applicant is hidden or declined
     maxAge          = 0,      -- max. listing age in minutes (0 = off)
     autoOpen        = false,  -- open the settings window together with the group finder list
     dungeonShow     = {},     -- [dungeon name] = true -> only these dungeons (empty = all)
@@ -82,19 +85,34 @@ function ns.Cat(categoryID)
     return ns.db.cat[raid and "raid" or "dungeon"]
 end
 
--- settings for the applicants of MY group: by the category of my own listing
-function ns.AppCfg()
-    local category
+-- activity info of my own listing (nil if I have none or it cannot be read)
+local function MyActivity()
     local ok, entry = pcall(C_LFGList.GetActiveEntryInfo)
     if ok and ns.AccessibleTable(entry) then
         local ids = entry.activityIDs
         local a = (ns.AccessibleTable(ids) and ids[1]) or entry.activityID
         if type(a) == "number" and ns.Accessible(a) then
             local ai = C_LFGList.GetActivityInfoTable(a)
-            if ns.AccessibleTable(ai) then category = ai.categoryID end
+            if ns.AccessibleTable(ai) then return ai end
         end
     end
-    return ns.Cat(category)
+    return nil
+end
+
+-- settings for the applicants of MY group: by the category of my own listing
+function ns.AppCfg()
+    local ai = MyActivity()
+    return ns.Cat(ai and ai.categoryID)
+end
+
+-- minimum applicant score that applies to my listing: only Mythic+ listings have one (0 = none)
+function ns.AppMinScore()
+    local min = ns.db.appMinScore
+    if min <= 0 then return 0 end
+    local ai = MyActivity()
+    local mplus = ai and ai.isMythicPlusActivity
+    if ns.Accessible(mplus) and mplus then return min end
+    return 0
 end
 
 -- Secret value helpers (Midnight / 12.x). On older clients nothing is secret.
