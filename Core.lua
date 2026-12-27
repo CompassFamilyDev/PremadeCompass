@@ -25,7 +25,6 @@ ns.defaults = {
     minimapAngle    = 215,
     hideDeclined    = true,   -- hide groups that declined me
     needMyRole      = false,  -- only groups with a free slot for my role
-    hasTank         = false,  -- dungeons / raids: only groups that already have a tank
     ilvlOk          = false,  -- only groups whose required ilvl <= mine
     needVoice       = false,
     autoAcceptOnly  = false,
@@ -42,10 +41,13 @@ ns.defaults = {
     raidDiff        = {},     -- [14|15|16] = true -> only these raid difficulties (empty = all)
     ui = { scale = 100, font = "default", skin = "dark" }, -- settings window look
     cat = {                   -- settings that exist once for dungeons and once for raids
+        -- roles: how many members of a role a listed group must already have (min / max empty = no limit)
         dungeon = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
-                    appMode = "off", appHiddenLangs = {} },
+                    appMode = "off", appHiddenLangs = {},
+                    roles = { TANK = { on = false }, HEALER = { on = false }, DAMAGER = { on = false } } },
         raid    = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
-                    appMode = "off", appHiddenLangs = {} },
+                    appMode = "off", appHiddenLangs = {},
+                    roles = { TANK = { on = false }, HEALER = { on = false }, DAMAGER = { on = false } } },
     },
     sortMode        = "default", -- default | newest | score
     blocked         = {},     -- [leaderName] = true
@@ -187,6 +189,11 @@ f:SetScript("OnEvent", function(_, _, name)
         PremadeCompassDB = PremadeCompassDB or {}
         MigrateCategories(PremadeCompassDB)
         PremadeCompassDB = CopyDefaults(ns.defaults, PremadeCompassDB)
+        -- 1.4.0 had a single "already has a tank" switch: now "at least 1 tank"
+        if PremadeCompassDB.hasTank then
+            for _, c in pairs(PremadeCompassDB.cat) do c.roles.TANK = { on = true, min = 1 } end
+        end
+        PremadeCompassDB.hasTank = nil
         ns.db = PremadeCompassDB
     end
     TryReady()

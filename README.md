@@ -9,7 +9,7 @@ World of Warcraft: Midnight · Retail
 
 ## Features
 
-- **Group filters**: free slot for your role, tank already in the group, item level, voice chat, auto-accept, minimum Mythic+ score and listing age; the leader's M+ score is shown right in the list. Hide full groups or groups that declined you, sort by newest or highest score.
+- **Group filters**: free slot for your role, number of tanks, healers and DPS already in the group (from–to), item level, voice chat, auto-accept, minimum Mythic+ score and listing age; the leader's M+ score is shown right in the list. Hide full groups or groups that declined you, sort by newest or highest score.
 - **Content filters**: Mythic+ dungeons and raids of the current season, number of bosses already killed or fresh lockouts only.
 - **Country flags** in the group list, tooltips, for applicants and in player tooltips.
 - **Seller and spam blocking**: Shift + Alt + click blocks a leader; optionally show only the newest listing per leader.

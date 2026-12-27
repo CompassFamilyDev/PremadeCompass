@@ -113,6 +113,30 @@ local function IsFull(resultID, info, ai)
     return false
 end
 
+-- places per role in a dungeon group
+local DUNGEON_PLACES = { TANK = 1, HEALER = 1, DAMAGER = 3 }
+
+-- true if the group's members per role are inside the chosen ranges. need = places I need in a dungeon
+-- (only with "free slot for my role"): a minimum that can never leave these places free is ignored,
+-- otherwise the list would always be empty.
+local function RolesMatch(resultID, roles, need)
+    local counts
+    for role, r in pairs(roles) do
+        if r.on and (r.min or r.max) then
+            counts = counts or C_LFGList.GetSearchResultMemberCounts(resultID)
+            if not ns.AccessibleTable(counts) then return true end
+            local n = counts[role]
+            if type(n) == "number" and ns.Accessible(n) then
+                local mine = need and need[role] or 0
+                local impossible = mine > 0 and r.min and r.min + mine > DUNGEON_PLACES[role]
+                if r.min and n < r.min and not impossible then return false end
+                if r.max and n > r.max then return false end
+            end
+        end
+    end
+    return true
+end
+
 -- main predicate ---------------------------------------------------------------------
 local function ShouldKeep(resultID, info, ctx)
     local db = ns.db
@@ -183,15 +207,9 @@ local function ShouldKeep(resultID, info, ctx)
         return false
     end
 
-    -- only groups that already have a tank. In a dungeon there is just one tank place, so this cannot be
-    -- combined with "free slot for my role" when I (or my party) bring the tank: skip it then.
-    if db.hasTank and (isDungeon or isRaid)
-       and not (isDungeon and db.needMyRole and ctx.need and ctx.need.TANK > 0) then
-        local counts = C_LFGList.GetSearchResultMemberCounts(resultID)
-        if ns.AccessibleTable(counts) then
-            local tanks = counts.TANK
-            if type(tanks) == "number" and ns.Accessible(tanks) and tanks == 0 then return false end
-        end
+    -- how many tanks / healers / damage dealers the group already has
+    if (isDungeon or isRaid) and not RolesMatch(resultID, c.roles, isDungeon and db.needMyRole and ctx.need) then
+        return false
     end
 
     -- regular filters

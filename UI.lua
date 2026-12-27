@@ -437,7 +437,6 @@ local function BuildGeneralPage(p)
     Check(p, L["with auto-accept"], "autoAcceptOnly", 0, -96)
     Check(p, L["hide full groups"], "hideFull", 244, -24)
     Check(p, L["hide groups that declined me"], "hideDeclined", 244, -48)
-    Check(p, L["that already have a tank"], "hasTank", 244, -72)
 
     Section(p, L["Other"], -128)
     Check(p, L["Show minimap button"], "minimapShow", 0, -152)
@@ -464,6 +463,30 @@ local function BuildGeneralPage(p)
     BuildBlockList(p, -364)
 end
 
+-- one role filter: [x] name [min] - [max]. An empty field means no limit; typing a number ticks the box.
+local function RoleRange(parent, label, x, y, get)
+    local cb = Check(parent, label, nil, x, y - 4,
+        function() return get().on end, function(v) get().on = v end)
+    cb:SetHitRectInsets(0, -66, -3, -3) -- the label must not reach into the fields
+    local function Field(key, fx)
+        local box = FlatEdit(parent, 30)
+        box:SetPoint("TOPLEFT", x + fx, y)
+        box:SetNumeric(true)
+        box:SetMaxLetters(2)
+        box:HookScript("OnEditFocusLost", function(self)
+            local r, new = get(), tonumber(self:GetText())
+            if r[key] == new then return end
+            r[key] = new
+            if new then r.on = true; cb:SetChecked(true) end
+            ns.OnSettingChanged()
+        end)
+        refreshers[#refreshers + 1] = function() box:SetText(tostring(get()[key] or "")) end
+    end
+    Field("min", 84)
+    Text(parent, "-", x + 118, y - 4, C.text)
+    Field("max", 126)
+end
+
 -- shared blocks of the dungeon and raid tabs: first everything about searching groups,
 -- below it everything about people applying to my own group
 local function BuildCategoryBlocks(anchor, category)
@@ -478,6 +501,11 @@ local function BuildCategoryBlocks(anchor, category)
         Number(sBox, L["Min. M+ score (0 = off)"], "minScore", 0, y)
         y = y - 28
     end
+    for i, role in ipairs({ "TANK", "HEALER", "DAMAGER" }) do
+        local name = (role == "DAMAGER" and "DPS") or _G[role] or role
+        RoleRange(sBox, name, (i - 1) * 164, y, function() return cfg().roles[role] end)
+    end
+    y = y - 28
     LangDropdown(sBox, L["Group languages"], 0, y, 300, function() return cfg().hiddenLangs end)
     y = y - 30
     Check(sBox, L["hide blocked leaders"], nil, 0, y, function() return cfg().hideBlocked end, function(v) cfg().hideBlocked = v end)
