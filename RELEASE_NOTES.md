@@ -1,3 +1,3 @@
-# PremadeCompass v1.4.0
+# PremadeCompass v1.5.0
 
-- Tank filter, applicant M+ rating, chat messages, clearer tabs / Tank-Filter, Bewerber-M+-Wertung, Chatmeldungen, übersichtlichere Tabs
+- Role filter: number of tanks, healers and DPS already in the group (from-to) / Rollenfilter: Anzahl der Tanks, Heiler und DPS in der Gruppe (von-bis)
