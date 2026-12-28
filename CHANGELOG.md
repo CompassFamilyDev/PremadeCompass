@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.5.1 (2026-12-28)
+
+- Fix group finder errors from the applicant filter, decline by button / Fehler durch den Bewerberfilter behoben, Ablehnen per Knopf
+
 ## v1.5.0 (2026-12-27)
 
 - Role filter: number of tanks, healers and DPS already in the group (from-to) / Rollenfilter: Anzahl der Tanks, Heiler und DPS in der Gruppe (von-bis)
