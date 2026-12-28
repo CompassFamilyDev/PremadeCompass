@@ -530,7 +530,7 @@ local function BuildCategoryBlocks(anchor, category)
     end
     LangDropdown(aBox, L["Applicant languages"], 0, y, 300, function() return cfg().appHiddenLangs end)
     Dropdown(aBox, L["Unwanted applicants"], 0, y - 28, 300,
-        { off = L["off"], hide = L["hide"], decline = L["decline automatically"] },
+        { off = L["off"], hide = L["hide"], decline = L["decline by button"] },
         { "off", "hide", "decline" },
         function() return cfg().appMode end, function(v) cfg().appMode = v end)
     Check(aBox, L["chat message"], nil, 316, y - 32, function() return ns.db.appMessages end, function(v)
@@ -538,8 +538,8 @@ local function BuildCategoryBlocks(anchor, category)
         for _, f in ipairs(refreshers) do f() end -- the same switch is on the other list tab
     end)
     local hint = dungeon
-        and L["The score is Blizzard's M+ rating (not Raider.IO) and counts only for your own Mythic+ group; every member of an application must reach it. \"hide\" removes unwanted applicants from your list, \"decline\" declines them."]
-        or L["Ticked languages are wanted. \"hide\" removes unwanted applicants from your list, \"decline\" declines them."]
+        and L["The score is Blizzard's M+ rating (not Raider.IO) and counts only for your own Mythic+ group; every member of an application must reach it. \"hide\" removes unwanted applicants from your list, \"decline\" also shows a button that declines them."]
+        or L["Ticked languages are wanted. \"hide\" removes unwanted applicants from your list, \"decline\" also shows a button that declines them."]
     Text(aBox, hint, 0, y - 58, C.dim, W, "GameFontDisableSmall")
     aBox:SetSize(W, 96 - y)
     return aBox
@@ -978,6 +978,14 @@ function ns.UpdateStatus()
     btn:SetWidth(math.max(90, btn.label:GetStringWidth() + 18))
 end
 
+-- same look as the header button, for other small buttons above the window (applicant decline)
+function ns.HeaderStyle(b)
+    Flat(b, D.header)
+    EdgeColor(b, D.accent)
+    b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(unpack(D.hover)) end)
+    b:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(D.header)) end)
+end
+
 local function CreateButton()
     if btn then return end
     local host = PVEFrame
@@ -993,6 +1001,7 @@ local function CreateButton()
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetPoint("CENTER")
     btn:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    ns.headerButton = btn
     btn:SetScript("OnClick", function(_, mouse)
         if mouse == "RightButton" then
             ns.db.filterEnabled = not ns.db.filterEnabled

@@ -13,7 +13,7 @@ World of Warcraft: Midnight · Retail
 - **Content filters**: Mythic+ dungeons and raids of the current season, number of bosses already killed or fresh lockouts only.
 - **Country flags** in the group list, tooltips, for applicants and in player tooltips.
 - **Seller and spam blocking**: Shift + Alt + click blocks a leader; optionally show only the newest listing per leader.
-- **Language filters**: hide leaders by language, hide or automatically decline applicants.
+- **Language filters**: hide leaders by language, hide applicants, or decline them with one click per applicant (hidden applicants leave an empty row; works with the default list and EllesmereUI's group finder).
 - **Applicant M+ score**: minimum Blizzard Mythic+ rating for applicants to your own Mythic+ group. Optional chat message when someone is hidden or declined.
 - **Appearance**: live window scale, four skins (dark, midnight, light, classic WoW look) and fonts for every client language.
 - **Season data** checked daily and shipped with addon updates.

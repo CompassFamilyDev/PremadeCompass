@@ -1,11 +1,39 @@
 -------------------------------------------------------------------------------
 -- PremadeCompass - applicant list (people applying to MY group): hide / auto-decline by language or M+ score
+--
+-- Rule: never write into Blizzard's frames or functions here (no viewer.applicants, no replaced C_LFGList
+-- functions, no calls to the viewer's update functions). Any of that taints the group finder, and Blizzard's
+-- own code then errors on secret values. Rows are only hidden with widget calls.
 -------------------------------------------------------------------------------
 local ADDON, ns = ...
 local L = ns.L
 
 local declined = {} -- applicantIDs already declined by us (avoid repeating the call)
 local told = {}     -- applicantID .. mode already announced in chat
+local covers = {}   -- row -> our own frame that swallows clicks while the row is hidden
+
+-- the row is only invisible, its buttons would still react: put a click catcher on top
+local function Cover(row, hide)
+    local c = covers[row]
+    if not c then
+        if not hide or not row.GetFrameLevel then return end
+        c = CreateFrame("Frame", nil, row)
+        c:SetAllPoints()
+        c:EnableMouse(true)
+        covers[row] = c
+    end
+    if hide then c:SetFrameLevel(row:GetFrameLevel() + 20) end
+    c:SetShown(hide and true or false)
+end
+
+-- DeclineApplicant only works straight from a click (the game blocks it from events and timers), so it is
+-- called in one place: our button. One applicant per click.
+local refused = false
+local watch = CreateFrame("Frame")
+watch:RegisterEvent("ADDON_ACTION_BLOCKED")
+watch:SetScript("OnEvent", function(_, _, addon, func)
+    if addon == ADDON and tostring(func):find("DeclineApplicant") then refused = true end
+end)
 
 -- name and score of the first member below the score (nil if none). A missing or secret score never counts.
 local function BelowScore(applicantID, info, min)
@@ -81,11 +109,8 @@ local function HideRow(row, applicantID)
     local hide = db and mode ~= "off" and not ns.IsRestricted() and IsUnwanted(applicantID)
     row:SetAlpha(hide and 0 or 1)
     if row.EnableMouse then row:EnableMouse(not hide) end
-    if hide then Announce(applicantID, mode) end
-    if hide and mode == "decline" and not declined[applicantID] then
-        declined[applicantID] = true
-        C_LFGList.DeclineApplicant(applicantID)
-    end
+    Cover(row, hide)
+    if hide then Announce(applicantID, "hide") end
     return hide
 end
 
@@ -128,57 +153,121 @@ local function SweepRows(viewer)
 end
 ns.SweepRows = SweepRows
 
-local busy = false
-
--- remove unwanted applicants from viewer.applicants and redraw; returns true if the list changed
-local function Apply(viewer)
-    local db = ns.db
-    if busy or not db or ns.AppCfg().appMode == "off" or type(viewer.applicants) ~= "table" then return end
-    if ns.IsRestricted() then return end
-    local keep, changed = {}, false
-    ns.Debug("applicant filter: checking", #viewer.applicants)
-    for _, id in ipairs(viewer.applicants) do
-        if IsUnwanted(id) then
-            changed = true
-            Announce(id, ns.AppCfg().appMode)
-            if ns.AppCfg().appMode == "decline" and not declined[id] then
-                declined[id] = true
-                C_LFGList.DeclineApplicant(id)
-            end
-        else
-            keep[#keep + 1] = id
-        end
-    end
-    if changed then
-        viewer.applicants = keep
-        busy = true
-        local ok, err = pcall(LFGListApplicationViewer_UpdateResults, viewer)
-        busy = false -- never stay locked, even if the redraw fails
-        if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(viewer) end) end
-        if not ok and not ns.redrawReported then
-            ns.redrawReported = true
-            ns.Print("applicant redraw failed:", tostring(err))
-        end
+-- EllesmereUI draws its own applicant list on top of Blizzard's (frames with .applicantID and .lines).
+-- Those are EllesmereUI's frames, so hiding them cannot taint the group finder. Only rows we hid are
+-- switched back, so EllesmereUI's own fading of rows stays as it is.
+local hidden, hooked = {}, {}
+local function FilterBlock(block)
+    local db, id = ns.db, block.applicantID
+    local hide = db and type(id) == "number" and ns.AppCfg().appMode ~= "off" and not ns.IsRestricted() and IsUnwanted(id)
+    if hide then
+        hidden[block] = true
+        block:SetAlpha(0)
+        Cover(block, true)
+        Announce(id, "hide")
+    elseif hidden[block] then
+        hidden[block] = nil
+        block:SetAlpha(1)
+        Cover(block, false)
     end
 end
 
--- redraws that did not come through UpdateResultList (status events): check again one frame later,
--- outside of Blizzard's own call, then filter and redraw
-local function Recheck(viewer)
-    if busy or not ns.db or ns.AppCfg().appMode == "off" or type(viewer.applicants) ~= "table" then return end
-    if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(viewer) end) end
-    for _, id in ipairs(viewer.applicants) do
-        if IsUnwanted(id) then
-            C_Timer.After(0, function() Apply(viewer) end)
-            return
+local function SweepBlocks(frame, depth)
+    if type(frame.lines) == "table" and (type(frame.applicantID) == "number" or hidden[frame]) then
+        if not hooked[frame] then
+            hooked[frame] = true
+            -- EllesmereUI ends every repaint with SetShown: filter again right then, without a flicker
+            hooksecurefunc(frame, "SetShown", ns.Safe(FilterBlock))
+        end
+        FilterBlock(frame)
+    elseif depth < 4 and frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do SweepBlocks(child, depth + 1) end
+    end
+end
+
+-- unwanted applicants that still wait for an answer (empty unless the mode is "decline")
+local function Waiting()
+    local out, db = {}, ns.db
+    if not db or ns.AppCfg().appMode ~= "decline" or ns.IsRestricted() then return out end
+    if LFGListUtil_IsEntryEmpowered and not LFGListUtil_IsEntryEmpowered() then return out end
+    local ids = C_LFGList.GetApplicants and C_LFGList.GetApplicants()
+    if not ns.AccessibleTable(ids) then return out end
+    for _, id in ipairs(ids) do
+        if type(id) == "number" and not declined[id] and IsUnwanted(id) then out[#out + 1] = id end
+    end
+    return out
+end
+
+local button
+local function UpdateButton()
+    if not button then return end
+    local n = #Waiting()
+    button.label:SetText(string.format(L["Decline unwanted (%d)"], n))
+    button:SetWidth((button.label:GetStringWidth() or 150) + 20)
+    -- left of the PremadeCompass button above the window: covers nothing of the list
+    button:ClearAllPoints()
+    if ns.headerButton then
+        button:SetPoint("RIGHT", ns.headerButton, "LEFT", -4, 0)
+    else
+        button:SetPoint("BOTTOMRIGHT", PVEFrame or button:GetParent(), "TOPRIGHT", -4, 1)
+    end
+    button:SetShown(n > 0)
+end
+
+local function OnClick()
+    local id = Waiting()[1]
+    if not id then UpdateButton() return end
+    Announce(id, "decline")
+    -- mark first: the game fires the applicant event inside the call
+    declined[id] = true
+    refused = false
+    C_LFGList.DeclineApplicant(id)
+    if refused then declined[id] = nil end
+    UpdateButton()
+end
+
+local function CreateButton(viewer)
+    button = CreateFrame("Button", "PremadeCompassDecline", viewer) -- shows and hides with the applicant list
+    button:SetSize(170, 20)
+    button:SetFrameStrata("HIGH")
+    button:SetClampedToScreen(true)
+    ns.HeaderStyle(button)
+    button.label = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.label:SetPoint("CENTER")
+    button:SetScript("OnClick", ns.Safe(OnClick))
+    button:Hide()
+end
+
+-- announce from the API list, so applicants scrolled out of view are reported too
+local function Process()
+    local db = ns.db
+    if db and ns.AppCfg().appMode ~= "off" and not ns.IsRestricted() then
+        local ids = C_LFGList.GetApplicants and C_LFGList.GetApplicants()
+        if ns.AccessibleTable(ids) then
+            for _, id in ipairs(ids) do
+                if type(id) == "number" and not declined[id] and IsUnwanted(id) then Announce(id, "hide") end
+            end
         end
     end
+    UpdateButton()
+end
+
+-- one frame later, after Blizzard has drawn its rows
+local queued = false
+local function Queue()
+    if queued then return end
+    queued = true
+    C_Timer.After(0, function()
+        queued = false
+        local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
+        if viewer then SweepRows(viewer) end
+    end)
 end
 
 -- /pc applicants: shows how each applicant is judged, for troubleshooting
 function ns.DebugApplicants()
     local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
-    local ids = (ns.RawGetApplicants or C_LFGList.GetApplicants or function() return {} end)() or {}
+    local ids = (C_LFGList.GetApplicants and C_LFGList.GetApplicants()) or {}
     ns.Print("mode:", ns.AppCfg().appMode, "restricted:", tostring(ns.IsRestricted()), "list size:",
         viewer and type(viewer.applicants) == "table" and #viewer.applicants or "n/a", "api size:", #ids)
     for _, id in ipairs(ids) do
@@ -194,67 +283,48 @@ function ns.DebugApplicants()
     end
 end
 
--- Replacement group finder lists (EllesmereUI) build their applicant list straight from C_LFGList.GetApplicants()
--- and hide Blizzard's rows, so nothing done to Blizzard's rows reaches the player. Only when such an addon is loaded
--- the API call itself hands back the list without the unwanted applicants. Anything unexpected (secret values,
--- restricted state, no table) returns the original result untouched.
-local function InstallApplicantsApiFilter()
-    if ns.RawGetApplicants or not (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIGroupFinder")) then return end
-    local raw = C_LFGList and C_LFGList.GetApplicants
-    if type(raw) ~= "function" then return end
-    ns.RawGetApplicants = raw
-    C_LFGList.GetApplicants = function(...)
-        local ids = raw(...)
-        local db = ns.db
-        if type(ids) ~= "table" or not db or ns.AppCfg().appMode == "off" or not ns.AccessibleTable(ids) then return ids end
-        if ns.IsRestricted() then return ids end
-        local ok, out = pcall(function()
-            local keep = {}
-            for _, id in ipairs(ids) do
-                if type(id) ~= "number" then return ids end
-                if IsUnwanted(id) then
-                    Announce(id, ns.AppCfg().appMode)
-                    if ns.AppCfg().appMode == "decline" and not declined[id] then
-                        declined[id] = true
-                        C_LFGList.DeclineApplicant(id)
-                    end
-                else
-                    keep[#keep + 1] = id
-                end
-            end
-            return keep
-        end)
-        if ok and type(out) == "table" then return out end
-        return ids
-    end
-    ns.Debug("applicant list: EllesmereUI Group Finder detected, C_LFGList.GetApplicants filtered")
-end
-
 -- re-run after a setting change
 function ns.RefreshApplicants()
-    if ns.RawGetApplicants and C_LFGList.RefreshApplicants then pcall(C_LFGList.RefreshApplicants) end
-    local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
-    if viewer and (not viewer.IsVisible or viewer:IsVisible()) and LFGListApplicationViewer_UpdateResultList then
-        LFGListApplicationViewer_UpdateResultList(viewer)
-        -- redraw from the (possibly unfiltered) list, so people hidden earlier come back
-        if LFGListApplicationViewer_UpdateResults then LFGListApplicationViewer_UpdateResults(viewer) end
-        SweepRows(viewer)
-    end
+    Process()
+    Queue()
 end
 
 ns.OnReady(function()
-    -- applicant IDs start again with every new listing: forget the old ones when mine is gone
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("LFG_LIST_ACTIVE_ENTRY_UPDATE")
-    ev:SetScript("OnEvent", ns.Safe(function()
-        if not C_LFGList.HasActiveEntryInfo() then wipe(declined); wipe(told) end
-    end))
-    InstallApplicantsApiFilter()
-    if not (LFGListApplicationViewer_UpdateResultList and LFGListApplicationViewer_UpdateResults) then
-        ns.Debug("applicant viewer functions not found - applicant filter disabled")
-        return
+    ev:RegisterEvent("LFG_LIST_APPLICANT_LIST_UPDATED")
+    ev:RegisterEvent("LFG_LIST_APPLICANT_UPDATED")
+    ev:RegisterEvent("PLAYER_REGEN_DISABLED") -- hides the button while fighting
+    -- nothing is filtered while restricted (combat, boss, keystone): catch up as soon as that ends
+    for _, name in ipairs({ "PLAYER_REGEN_ENABLED", "ENCOUNTER_END", "CHALLENGE_MODE_COMPLETED", "ADDON_RESTRICTION_STATE_CHANGED" }) do
+        pcall(ev.RegisterEvent, ev, name) -- an unknown event name would raise
     end
-    hooksecurefunc("LFGListApplicationViewer_UpdateResultList", ns.Safe(function(v) Apply(v); if C_Timer and C_Timer.After then C_Timer.After(0, function() SweepRows(v) end) end end))
-    -- also catch redraws that do not go through UpdateResultList (applicant status events)
-    hooksecurefunc("LFGListApplicationViewer_UpdateResults", ns.Safe(Recheck))
+    ev:SetScript("OnEvent", ns.Safe(function(_, event)
+        if event == "LFG_LIST_ACTIVE_ENTRY_UPDATE" then
+            -- applicant IDs start again with every new listing: forget the old ones when mine is gone
+            if not C_LFGList.HasActiveEntryInfo() then wipe(declined); wipe(told) end
+            return
+        end
+        Process()
+        Queue()
+    end))
+    if LFGListApplicationViewer_UpdateResultList then
+        hooksecurefunc("LFGListApplicationViewer_UpdateResultList", ns.Safe(function() Process(); Queue() end))
+    end
+    local viewer = LFGListFrame and LFGListFrame.ApplicationViewer
+    if viewer then CreateButton(viewer) end
+    if viewer and C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("EllesmereUIGroupFinder") then
+        -- runs only while the viewer is visible; EllesmereUI builds its rows a frame after the events
+        local watcher, wait = CreateFrame("Frame", nil, viewer), 0
+        watcher:SetScript("OnUpdate", ns.Safe(function(_, elapsed)
+            wait = wait + elapsed
+            if wait < 0.1 then return end
+            wait = 0
+            SweepBlocks(viewer, 0)
+        end))
+    end
+    -- redraws of the list (opening, sorting, scrolling is covered by the member hook in Flags.lua)
+    if LFGListApplicationViewer_UpdateResults then
+        hooksecurefunc("LFGListApplicationViewer_UpdateResults", ns.Safe(Queue))
+    end
 end)
