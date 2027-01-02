@@ -201,7 +201,8 @@ end
 
 function ns.RefreshList()
     local panel = LFGListFrame and LFGListFrame.SearchPanel
-    if panel and panel:IsVisible() and LFGListSearchPanel_UpdateResults then
+    if panel and panel:IsVisible() and LFGListSearchPanel_UpdateResults and not ns.IsRestricted() then
+        ns.touchedList = true
         LFGListSearchPanel_UpdateResults(panel)
     end
 end

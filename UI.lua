@@ -42,15 +42,70 @@ local SKINS = {
         bg = { 0, 0, 0, 1 }, header = { 0, 0, 0, 0 }, panel = { 0, 0, 0, 0.55 },
         control = { 0.22, 0.16, 0.07, 1 }, hover = { 0.40, 0.30, 0.12, 1 }, edge = { 0.45, 0.35, 0.15, 1 },
         accent = { 1.00, 0.82, 0.00, 1 }, text = { 0.96, 0.92, 0.82 }, own = { 0.80, 0.70, 0.50 },
-        dim = { 0.58, 0.52, 0.40 },
+        dim = { 0.58, 0.52, 0.40 }, menu = { 0.09, 0.07, 0.05, 0.98 },
+    },
+    modern = { -- the game's own look of today: its window frame and red buttons
+        modern = true,
+        bg = { 0.05, 0.05, 0.05, 0.95 }, header = { 0, 0, 0, 0 }, panel = { 0, 0, 0, 0.55 },
+        control = { 0.16, 0.15, 0.13, 1 }, hover = { 0.28, 0.26, 0.22, 1 }, edge = { 0.42, 0.40, 0.36, 1 },
+        accent = { 1.00, 0.82, 0.00, 1 }, text = { 1, 1, 1 }, own = { 0.82, 0.80, 0.74 },
+        dim = { 0.58, 0.56, 0.52 }, menu = { 0.07, 0.07, 0.07, 0.98 },
     },
 }
-local SKIN_ORDER = { "dark", "midnight", "light", "classic" }
+local SKIN_ORDER = { "dark", "midnight", "light", "modern", "classic" }
+
+local function Shade(c, by, alpha)
+    local function f(v) return math.max(0, math.min(1, v + by)) end
+    return { f(c[1]), f(c[2]), f(c[3]), alpha or c[4] or 1 }
+end
 
 local function ApplySkin(name)
     for k in pairs(C) do C[k] = nil end
     for k, v in pairs(D) do C[k] = v end
     for k, v in pairs(SKINS[name] or D) do C[k] = v end
+    -- own colours on top; the two WoW looks bring their own background and buttons
+    local own = ns.db and ns.db.ui.colors[name] or {} -- every skin keeps its own
+    if own.accent then C.accent = { own.accent[1], own.accent[2], own.accent[3], 1 } end
+    if own.text then C.text = { own.text[1], own.text[2], own.text[3] } end
+    if C.classic or C.modern then return end
+    if own.bg then
+        C.bg = { own.bg[1], own.bg[2], own.bg[3], C.bg[4] }
+        C.header = Shade(own.bg, 0.05, 1)
+        C.panel = Shade(own.bg, -0.03, 0.9)
+    end
+    if own.control then
+        C.control = { own.control[1], own.control[2], own.control[3], 1 }
+        C.hover = Shade(own.control, 0.08, 1)
+    end
+end
+
+-- 3D buttons: a picture of light and shadow over the flat colour
+local SHINE = "Interface\\AddOns\\PremadeCompass\\Media\\shine-"
+local EFFECT_ORDER = { "flat", "raised", "modern", "classic" }
+local shined = setmetatable({}, { __mode = "k" }) -- button -> its picture
+
+local function PaintShine(texture)
+    local effect = ns.db and ns.db.ui.effect
+    if effect and effect ~= "flat" then
+        texture:SetTexture(SHINE .. effect)
+        texture:Show()
+    else
+        texture:Hide()
+    end
+end
+
+local function Shine(button)
+    local t = button:CreateTexture(nil, "ARTWORK")
+    t:SetAllPoints()
+    if t.SetTextureSliceMargins then t:SetTextureSliceMargins(3, 3, 3, 3) end
+    shined[button] = t
+    PaintShine(t)
+    button:HookScript("OnMouseDown", function() t:SetAlpha(0.35) end)
+    button:HookScript("OnMouseUp", function() t:SetAlpha(1) end)
+end
+
+local function UpdateShine()
+    for _, t in pairs(shined) do PaintShine(t) end
 end
 
 local function AccHex()
@@ -140,7 +195,41 @@ local function Section(parent, str, y)
     line:SetColorTexture(1, 1, 1, 0.08)
 end
 
-local function FlatButton(parent, label, w, h)
+local function HasRedArt()
+    return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("128-RedButton-Left") ~= nil
+end
+
+local function RedButton(parent, label, w, h)
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(w, h)
+    local left, middle, right = b:CreateTexture(nil, "BORDER"), b:CreateTexture(nil, "BORDER"), b:CreateTexture(nil, "BORDER")
+    left:SetPoint("TOPLEFT"); left:SetPoint("BOTTOMLEFT")
+    right:SetPoint("TOPRIGHT"); right:SetPoint("BOTTOMRIGHT")
+    middle:SetPoint("TOPLEFT", left, "TOPRIGHT"); middle:SetPoint("BOTTOMRIGHT", right, "BOTTOMLEFT")
+    local glow = b:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints(); glow:SetBlendMode("ADD"); glow:SetAtlas("128-RedButton-Highlight")
+    local function draw(suffix)
+        left:SetAtlas("128-RedButton-Left" .. suffix)
+        middle:SetAtlas("_128-RedButton-Center" .. suffix)
+        right:SetAtlas("128-RedButton-Right" .. suffix)
+        -- the end caps keep their shape
+        for cap, name in pairs({ [left] = "128-RedButton-Left", [right] = "128-RedButton-Right" }) do
+            local info = C_Texture.GetAtlasInfo(name)
+            local wide = info and info.width and info.height and info.width * h / info.height or h / 2
+            cap:SetWidth(math.min(wide, w / 2))
+        end
+    end
+    draw("")
+    b:SetScript("OnMouseDown", function() draw("-Pressed") end)
+    b:SetScript("OnMouseUp", function() draw("") end)
+    b.label = NewFS(b, "GameFontHighlightSmall")
+    b.label:SetPoint("CENTER")
+    b.label:SetText(label)
+    return b
+end
+
+-- row: a line of a list, never gets the red art
+local function FlatButton(parent, label, w, h, row)
     if C.classic then -- Blizzard's own red/gold button, like the group finder uses
         local ok, pb = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
         if ok and pb then
@@ -151,9 +240,11 @@ local function FlatButton(parent, label, w, h)
             return pb
         end
     end
+    if C.modern and not row and HasRedArt() then return RedButton(parent, label, w, h or 22) end
     local b = CreateFrame("Button", nil, parent)
     b:SetSize(w, h or 22)
     Flat(b, C.control)
+    Shine(b)
     b.label = NewFS(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
@@ -182,11 +273,20 @@ local function FlatEdit(parent, w, placeholder)
     return box
 end
 
--- checkbox bound to ns.db[key] (or custom getter/setter)
-local function Check(parent, label, key, x, y, get, set)
-    local cb = CreateFrame("CheckButton", nil, parent)
-    cb:SetSize(14, 14)
-    cb:SetPoint("TOPLEFT", x, y)
+local function StyleCheck(cb)
+    if C.modern then
+        local box = cb:CreateTexture(nil, "BORDER")
+        box:SetPoint("CENTER")
+        box:SetAtlas("checkbox-minimal")
+        box:SetSize(19, 19)
+        cb:SetCheckedTexture("Interface\\Buttons\\WHITE8x8")
+        local tick = cb:GetCheckedTexture()
+        tick:SetAtlas("checkmark-minimal")
+        tick:ClearAllPoints()
+        tick:SetPoint("CENTER")
+        tick:SetSize(19, 19)
+        return
+    end
     Flat(cb, C.panel, C.hover)
     cb:SetCheckedTexture("Interface\\Buttons\\WHITE8x8")
     local tex = cb:GetCheckedTexture()
@@ -194,6 +294,14 @@ local function Check(parent, label, key, x, y, get, set)
     tex:SetPoint("TOPLEFT", 3, -3)
     tex:SetPoint("BOTTOMRIGHT", -3, 3)
     tex:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
+end
+
+-- checkbox bound to ns.db[key] (or custom getter/setter)
+local function Check(parent, label, key, x, y, get, set)
+    local cb = CreateFrame("CheckButton", nil, parent)
+    cb:SetSize(14, 14)
+    cb:SetPoint("TOPLEFT", x, y)
+    StyleCheck(cb)
     local fs = NewFS(cb, "GameFontHighlightSmall")
     fs:SetPoint("LEFT", cb, "RIGHT", 7, 0)
     fs:SetText(label)
@@ -315,7 +423,7 @@ local function OpenMenu(anchor, items)
         menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
         menu:Hide()
-        Flat(menu, C.header, C.accent)
+        Flat(menu, C.menu or C.header, C.accent)
         menu.rows = {}
     end
     if menu:IsShown() and menu.anchor == anchor then CloseMenu() return end
@@ -392,7 +500,7 @@ end
 local W = 488 -- usable page width
 
 local blockRows = {}
-local BLOCK_ROWS = 4
+local BLOCK_ROWS = 3
 local function BuildBlockList(p, y)
     Section(p, L["Blocked leaders"], y)
     p.blockCount = Text(p, "", 130, y, C.dim, nil, "GameFontDisableSmall")
@@ -402,7 +510,7 @@ local function BuildBlockList(p, y)
     Text(p, L["Group titles are hidden from add-ons by Blizzard, so sellers are blocked by leader: Shift+Alt+click on a group blocks (or unblocks) its leader."],
         0, y - 20, C.dim, W, "GameFontDisableSmall")
     for i = 1, BLOCK_ROWS do
-        local r = FlatButton(p, "", W, 20)
+        local r = FlatButton(p, "", W, 20, true)
         r:SetPoint("TOPLEFT", 0, y - 54 - (i - 1) * 22)
         r.label:ClearAllPoints()
         r.label:SetPoint("LEFT", 8, 0)
@@ -460,7 +568,17 @@ local function BuildGeneralPage(p)
         { auto = "auto", europe = L["Europe"], america = L["America/Oceania"] }, { "auto", "europe", "america" },
         function() return ns.db.region end, function(v) ns.db.region = v end)
 
-    BuildBlockList(p, -364)
+    -- one switch for dungeons and raids
+    Section(p, L["Group search (dungeons and raids)"], -364)
+    local function Shared(label, key, x, y)
+        Check(p, label, nil, x, y, function() return ns.db.cat.dungeon[key] end,
+            function(v) ns.db.cat.dungeon[key] = v; ns.db.cat.raid[key] = v end)
+    end
+    Shared(L["hide blocked leaders"], "hideBlocked", 0, -388)
+    Shared(L["hide playstyle \"Expert\""], "hideExpert", 244, -388)
+    Shared(L["only the newest listing per leader (anti-spam)"], "dedupeLeader", 0, -412)
+
+    BuildBlockList(p, -444)
 end
 
 -- one role filter: [x] name [min] - [max]. An empty field means no limit; typing a number ticks the box.
@@ -507,11 +625,7 @@ local function BuildCategoryBlocks(anchor, category)
     end
     y = y - 28
     LangDropdown(sBox, L["Group languages"], 0, y, 300, function() return cfg().hiddenLangs end)
-    y = y - 30
-    Check(sBox, L["hide blocked leaders"], nil, 0, y, function() return cfg().hideBlocked end, function(v) cfg().hideBlocked = v end)
-    Check(sBox, L["only the newest listing per leader (anti-spam)"], nil, 0, y - 22, function() return cfg().dedupeLeader end, function(v) cfg().dedupeLeader = v end)
-    Check(sBox, L["hide playstyle \"Expert\""], nil, 0, y - 44, function() return cfg().hideExpert end, function(v) cfg().hideExpert = v end)
-    sBox:SetSize(W, 58 - y)
+    sBox:SetSize(W, 22 - y)
 
     local aBox = CreateFrame("Frame", nil, anchor:GetParent())
     aBox:SetPoint("TOPLEFT", sBox, "BOTTOMLEFT", 0, -10)
@@ -545,41 +659,37 @@ local function BuildCategoryBlocks(anchor, category)
     return aBox
 end
 
--- pool of check boxes whose labels are filled in later
-local function DynChecks(parent, count, y0)
-    local pool = {}
-    for i = 1, count do
-        local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
-        local cb = CreateFrame("CheckButton", nil, parent)
-        cb:SetSize(14, 14)
-        cb:SetPoint("TOPLEFT", col * 244, y0 - row * 24)
-        Flat(cb, C.panel, C.hover)
-        cb:SetCheckedTexture("Interface\\Buttons\\WHITE8x8")
-        local tex = cb:GetCheckedTexture()
-        tex:ClearAllPoints(); tex:SetPoint("TOPLEFT", 3, -3); tex:SetPoint("BOTTOMRIGHT", -3, 3)
-        tex:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
-        cb.text = NewFS(cb, "GameFontHighlightSmall")
-        cb.text:SetPoint("LEFT", cb, "RIGHT", 7, 0)
-        cb.text:SetTextColor(unpack(C.text))
-        cb:Hide()
-        pool[i] = cb
+-- several choices out of a list that is read when needed; nothing ticked = everything.
+-- entries() returns { { key =, name = }, ... }, chosen() the table [key] = true
+local function MultiDropdown(parent, label, x, y, w, entries, chosen)
+    local b = FlatButton(parent, "", w, 22)
+    b:SetPoint("TOPLEFT", x, y)
+    local function upd()
+        local n, one = 0, nil
+        for _, e in ipairs(entries()) do if chosen()[e.key] then n, one = n + 1, e.name end end
+        local txt = (n == 0 and L["all"]) or (n == 1 and one) or string.format(L["%d selected"], n)
+        b.label:SetText(label .. ": " .. AccHex() .. txt .. "|r")
     end
-    return pool
-end
-
-local function FillChecks(pool, entries, isOn, setOn)
-    for i, cb in ipairs(pool) do
-        local e = entries[i]
-        cb.entry = e
-        cb:SetShown(e ~= nil)
-        if e then
-            cb.text:SetText(e.name)
-            cb:SetChecked(isOn(e))
-            cb:SetHitRectInsets(0, -(cb.text:GetStringWidth() + 10), -3, -3)
-            cb:SetScript("OnClick", function(self) setOn(self.entry, self:GetChecked() and true or nil); ns.OnSettingChanged() end)
+    b.label:SetWidth(w - 12)
+    b.label:SetWordWrap(false)
+    b:SetScript("OnClick", function(self)
+        local list = entries()
+        if #list == 0 then return end
+        local items = { { text = L["all"], keep = true,
+            get = function() for _, e in ipairs(list) do if chosen()[e.key] then return false end end return true end,
+            func = function() wipe(chosen()); upd(); ns.OnSettingChanged() end } }
+        for _, e in ipairs(list) do
+            items[#items + 1] = { text = e.name, keep = true,
+                get = function() return chosen()[e.key] and true or false end,
+                func = function()
+                    chosen()[e.key] = (not chosen()[e.key]) or nil
+                    upd(); ns.OnSettingChanged()
+                end }
         end
-    end
-    return math.ceil(math.min(#entries, #pool) / 2)
+        OpenMenu(self, items)
+    end)
+    refreshers[#refreshers + 1] = upd
+    return b, upd
 end
 
 -- refresh button inside the settings: a secure click on Blizzard's own refresh button
@@ -589,6 +699,7 @@ local function RefreshButton(page)
     rb:SetSize(W, 24)
     rb:SetPoint("BOTTOMLEFT", page, "TOPLEFT", 0, 8)
     Flat(rb, C.panel, C.hover)
+    Shine(rb)
     EdgeColor(rb, C.accent)
     rb.label = NewFS(rb, "GameFontHighlightSmall")
     rb.label:SetPoint("CENTER")
@@ -619,52 +730,77 @@ local function RefreshButton(page)
     return rb
 end
 
-local dungeonChecks, raidChecks = {}, {}
+local function SeasonDungeonEntries()
+    local out = {}
+    for _, d in ipairs(ns.SeasonDungeons()) do out[#out + 1] = { key = d.name, name = d.name } end
+    return out
+end
+
+-- my role in this area (per character) and what is confirmed automatically
+local function RoleBox(p, area)
+    local box = CreateFrame("Frame", nil, p)
+    box:SetPoint("TOPLEFT", 0, 0); box:SetSize(W, 118)
+    Section(box, L["My role (this character)"], 0)
+    Dropdown(box, L["Role"], 0, -24, 300,
+        { off = L["off"], spec = L["by current specialization"], TANK = _G.TANK or "Tank",
+          HEALER = _G.HEALER or "Healer", DAMAGER = "DPS" },
+        { "off", "spec", "TANK", "HEALER", "DAMAGER" },
+        function() return ns.char["role" .. area] end, function(v) ns.char["role" .. area] = v end)
+    local function Auto(label, key, y)
+        Check(box, label, nil, 0, y, function() return ns.char[key .. area] end,
+            function(v) ns.char[key .. area] = v end)
+    end
+    Auto(L["sign up at once (own sign-up)"], "autoSolo", -54)
+    Auto(L["confirm the group's role check automatically"], "autoGroup", -76)
+    Text(box, L["Hold Shift while signing up to keep the window open, for example to write a note."],
+        0, -98, C.dim, W, "GameFontDisableSmall")
+    return box
+end
 
 local function BuildDungeonsPage(p)
     RefreshButton(p)
+    local role = RoleBox(p, "Dungeon")
     local dBox = CreateFrame("Frame", nil, p)
-    dBox:SetPoint("TOPLEFT", 0, 0); dBox:SetSize(W, 60)
+    dBox:SetPoint("TOPLEFT", role, "BOTTOMLEFT", 0, -6); dBox:SetSize(W, 72)
     Section(dBox, L["Mythic+ dungeons of the season"], 0)
-    Text(dBox, L["Only the ticked dungeons are shown, whatever the difficulty. Nothing ticked = all dungeons."],
-        0, -20, C.dim, W, "GameFontDisableSmall")
-    dungeonChecks = DynChecks(dBox, 12, -44)
+    local tp = FlatButton(dBox, L["Choose teleport"], 178, 22)
+    tp:SetPoint("TOPLEFT", 310, -24)
+    tp:SetScript("OnClick", function() ns.ShowTeleport() end)
+    Check(dBox, L["Show a teleport button when my Mythic+ group is ready"], "tpPopup", 0, -54)
+    local _, upd = MultiDropdown(dBox, L["Dungeons"], 0, -24, 300, SeasonDungeonEntries,
+        function() return ns.db.dungeonShow end)
     dBox.empty = Text(dBox, L["No season dungeons found – open the dungeon search once and come back."],
-        0, -44, C.dim, W, "GameFontDisableSmall")
+        0, -74, C.dim, W, "GameFontDisableSmall")
 
     BuildCategoryBlocks(dBox, "dungeon")
 
     p:SetScript("OnShow", function()
-        local dungeons = ns.SeasonDungeons()
-        dBox.empty:SetShown(#dungeons == 0)
-        local rows = FillChecks(dungeonChecks, dungeons,
-            function(e) return ns.db.dungeonShow[e.name] end,
-            function(e, v) ns.db.dungeonShow[e.name] = v end)
-        dBox:SetHeight(44 + math.max(rows, 1) * 24)
+        local none = #ns.SeasonDungeons() == 0
+        dBox.empty:SetShown(none)
+        dBox:SetHeight(none and 100 or 72)
+        upd()
     end)
 end
 
 local function BuildRaidsPage(p)
     RefreshButton(p)
+    local role = RoleBox(p, "Raid")
     local rBox = CreateFrame("Frame", nil, p)
-    rBox:SetPoint("TOPLEFT", 0, 0); rBox:SetSize(W, 60)
+    rBox:SetPoint("TOPLEFT", role, "BOTTOMLEFT", 0, -6); rBox:SetSize(W, 48)
     Section(rBox, L["Raids of the season"], 0)
-    raidChecks = DynChecks(rBox, 6, -24)
-    rBox.empty = Text(rBox, L["No current raids found – open the raid search once and come back."],
-        0, -24, C.dim, W, "GameFontDisableSmall")
-
-    local dBox = CreateFrame("Frame", nil, p)
-    dBox:SetPoint("TOPLEFT", rBox, "BOTTOMLEFT", 0, -10); dBox:SetSize(W, 50)
-    Section(dBox, L["Difficulty"], 0)
-    for i, id in ipairs({ 14, 15, 16 }) do
-        local name = GetDifficultyInfo and GetDifficultyInfo(id) or tostring(id)
-        Check(dBox, name, nil, (i - 1) * 160, -24,
-            function() return ns.db.raidDiff[id] end,
-            function(v) ns.db.raidDiff[id] = v or nil end)
+    local _, upd = MultiDropdown(rBox, L["Raids"], 0, -24, 240, function() return ns.CurrentRaidGroups() end,
+        function() return ns.db.raidShow end)
+    local difficulties = {}
+    for _, id in ipairs({ 14, 15, 16 }) do
+        difficulties[#difficulties + 1] = { key = id, name = GetDifficultyInfo and GetDifficultyInfo(id) or tostring(id) }
     end
+    MultiDropdown(rBox, L["Difficulty"], 248, -24, 240, function() return difficulties end,
+        function() return ns.db.raidDiff end)
+    rBox.empty = Text(rBox, L["No current raids found – open the raid search once and come back."],
+        0, -50, C.dim, W, "GameFontDisableSmall")
 
     local bBox = CreateFrame("Frame", nil, p)
-    bBox:SetPoint("TOPLEFT", dBox, "BOTTOMLEFT", 0, -10); bBox:SetSize(W, 108)
+    bBox:SetPoint("TOPLEFT", rBox, "BOTTOMLEFT", 0, -10); bBox:SetSize(W, 108)
     Section(bBox, L["Bosses already killed (raids)"], 0)
     Check(bBox, L["fresh ID only (0 bosses killed)"], "bossFresh", 0, -24)
     Number(bBox, L["at least this many bosses (0 = any)"], "bossMin", 0, -48, 270)
@@ -673,12 +809,10 @@ local function BuildRaidsPage(p)
     BuildCategoryBlocks(bBox, "raid")
 
     p:SetScript("OnShow", function()
-        local raids = ns.CurrentRaidGroups()
-        rBox.empty:SetShown(#raids == 0)
-        local rows = FillChecks(raidChecks, raids,
-            function(e) return ns.db.raidShow[e.key] end,
-            function(e, v) ns.db.raidShow[e.key] = v end)
-        rBox:SetHeight(24 + math.max(rows, 1) * 24)
+        local none = #ns.CurrentRaidGroups() == 0
+        rBox.empty:SetShown(none)
+        rBox:SetHeight(none and 76 or 48)
+        upd()
     end)
 end
 
@@ -744,6 +878,43 @@ local function ScaleSlider(parent, x, y, w)
     return s
 end
 
+-- colour picker of the game; the window is rebuilt once, after the picker is closed
+local pendingColor, pickerHooked
+local function PickColor(key, swatch)
+    if not (ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow) then return end
+    local r0, g0, b0 = C[key][1], C[key][2], C[key][3]
+    local chosen
+    pendingColor = function()
+        if not chosen then return end
+        local colors, skin = ns.db.ui.colors, ns.db.ui.skin
+        colors[skin] = colors[skin] or {}
+        colors[skin][key] = chosen
+        ns.RebuildUI()
+    end
+    if not pickerHooked then
+        pickerHooked = true
+        ColorPickerFrame:HookScript("OnHide", function()
+            local apply = pendingColor
+            pendingColor = nil
+            if apply then C_Timer.After(0, apply) end
+        end)
+    end
+    ColorPickerFrame:SetupColorPickerAndShow({
+        r = r0, g = g0, b = b0,
+        swatchFunc = function()
+            local r, g, b = ColorPickerFrame:GetColorRGB()
+            local same = math.abs(r - r0) < 0.005 and math.abs(g - g0) < 0.005 and math.abs(b - b0) < 0.005
+            chosen = (not same) and { r, g, b } or nil
+            swatch:SetColorTexture(r, g, b)
+        end,
+        cancelFunc = function()
+            chosen = nil
+            swatch:SetColorTexture(r0, g0, b0)
+        end,
+    })
+    ColorPickerFrame:Raise()
+end
+
 local function BuildAppearancePage(p)
     local ui = function() return ns.db.ui end
     local function rebuild() C_Timer.After(0, function() ns.RebuildUI() end) end
@@ -751,7 +922,8 @@ local function BuildAppearancePage(p)
     Section(p, L["Window"], 0)
     ScaleSlider(p, 0, -24, 238)
     Dropdown(p, L["Skin"], 250, -28, 238,
-        { dark = L["Dark"], midnight = L["Midnight blue"], light = L["Light"], classic = L["Classic (old WoW look)"] },
+        { dark = L["Dark"], midnight = L["Midnight blue"], light = L["Light"], modern = L["WoW Modern"],
+          classic = L["Classic (old WoW look)"] },
         SKIN_ORDER,
         function() return ui().skin end, function(v) ui().skin = v; rebuild() end)
 
@@ -761,10 +933,32 @@ local function BuildAppearancePage(p)
     Dropdown(p, L["Font"], 0, -100, 238, fontValues, FONT_ORDER,
         function() return FONT_PATH[ui().font] and ui().font or "default" end, function(v) ui().font = v; rebuild() end)
 
+    Section(p, L["Buttons"], -136)
+    Dropdown(p, L["Look"], 0, -160, 238,
+        { flat = L["Flat"], raised = L["3D raised"], modern = L["3D glossy"], classic = L["3D strong"] }, EFFECT_ORDER,
+        function() return ui().effect end, function(v) ui().effect = v; UpdateShine(); rebuild() end)
+
+    Section(p, L["Colors"], -196)
+    local parts = { { "accent", L["Accent"] }, { "text", L["Text color"] }, { "bg", L["Background"] }, { "control", L["Button color"] } }
+    for i, part in ipairs(parts) do
+        local key, name = part[1], part[2]
+        local b = FlatButton(p, name, 238, 22, true)
+        b:SetPoint("TOPLEFT", ((i - 1) % 2) * 250, -220 - math.floor((i - 1) / 2) * 28)
+        local swatch = b:CreateTexture(nil, "OVERLAY")
+        swatch:SetSize(14, 14)
+        swatch:SetPoint("RIGHT", -6, 0)
+        swatch:SetColorTexture(C[key][1], C[key][2], C[key][3])
+        b:SetScript("OnClick", function() PickColor(key, swatch) end)
+    end
+    Text(p, L["Background and button color apply to the flat skins; the WoW skins bring their own. 3D buttons likewise."],
+        0, -280, C.dim, W, "GameFontDisableSmall")
+
     local reset = FlatButton(p, L["Reset appearance"], 200, 22)
-    reset:SetPoint("TOPLEFT", 0, -146)
+    reset:SetPoint("TOPLEFT", 0, -320)
     reset:SetScript("OnClick", function()
-        ns.db.ui.scale, ns.db.ui.font, ns.db.ui.skin = 100, "default", "dark"
+        ns.db.ui.scale, ns.db.ui.font, ns.db.ui.skin, ns.db.ui.effect = 100, "default", "dark", "flat"
+        wipe(ns.db.ui.colors)
+        UpdateShine()
         rebuild()
     end)
 end
@@ -796,7 +990,7 @@ local function Build()
     end
     frame = frame or CreateFrame("Frame", "PremadeCompassConfig", UIParent, "BackdropTemplate")
     frame:SetScale(math.max(0.5, math.min(2, (cfg.scale or 100) / 100)))
-    frame:SetSize(520, 650)
+    frame:SetSize(520, 690)
     frame:SetPoint("CENTER")
     frame:SetFrameStrata("DIALOG")
     frame:SetMovable(true)
@@ -804,7 +998,28 @@ local function Build()
     frame:EnableMouse(true)
     frame:Hide()
     local inset = 1
-    if blizz then
+    local modern = false
+    if C.modern then
+        local ok, art = pcall(CreateFrame, "Frame", nil, frame, "NineSlicePanelTemplate")
+        if ok and art then
+            modern = true
+            art:SetPoint("TOPLEFT", -6, 6)
+            art:SetPoint("BOTTOMRIGHT", 6, -6)
+            art:SetFrameLevel(frame:GetFrameLevel()) -- stays below the texts
+            local rock = art:CreateTexture(nil, "BACKGROUND", nil, -8)
+            rock:SetTexture("Interface\\FrameGeneral\\UI-Background-Rock", "REPEAT", "REPEAT")
+            rock:SetHorizTile(true)
+            rock:SetVertTile(true)
+            rock:SetPoint("TOPLEFT", 9, -9)
+            rock:SetPoint("BOTTOMRIGHT", -9, 9)
+            rock:SetVertexColor(0.5, 0.5, 0.5) -- texts stay readable
+            if NineSliceUtil then NineSliceUtil.ApplyLayoutByName(art, "Dialog") end
+            inset = 4
+        end
+    end
+    if modern then
+        inset = 4
+    elseif blizz then
         inset = 3
     elseif C.classic then
         inset = 4
@@ -855,11 +1070,7 @@ local function Build()
     local sw = CreateFrame("CheckButton", nil, h)
     sw:SetSize(14, 14)
     sw:SetPoint("RIGHT", close, "LEFT", -92, 0)
-    Flat(sw, C.panel, C.hover)
-    sw:SetCheckedTexture("Interface\\Buttons\\WHITE8x8")
-    local st = sw:GetCheckedTexture()
-    st:ClearAllPoints(); st:SetPoint("TOPLEFT", 3, -3); st:SetPoint("BOTTOMRIGHT", -3, 3)
-    st:SetVertexColor(C.accent[1], C.accent[2], C.accent[3])
+    StyleCheck(sw)
     local sl = NewFS(sw, "GameFontHighlightSmall")
     sl:SetPoint("LEFT", sw, "RIGHT", 6, 0)
     sl:SetText(L["Filter active"])
@@ -981,6 +1192,7 @@ end
 -- same look as the header button, for other small buttons above the window (applicant decline)
 function ns.HeaderStyle(b)
     Flat(b, D.header)
+    Shine(b)
     EdgeColor(b, D.accent)
     b:SetScript("OnEnter", function(self) self.bg:SetColorTexture(unpack(D.hover)) end)
     b:SetScript("OnLeave", function(self) self.bg:SetColorTexture(unpack(D.header)) end)
@@ -997,6 +1209,7 @@ local function CreateButton()
     -- pinned to the top edge of the Dungeons & Raids window
     btn:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", -4, 1)
     Flat(btn, D.header)
+    Shine(btn)
     EdgeColor(btn, D.accent)
     btn.label = btn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     btn.label:SetPoint("CENTER")

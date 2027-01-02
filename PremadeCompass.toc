@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120107, 120200
 ## Title: PremadeCompass
 ## Notes: Premade group finder helper: filters, country flags, seller/spam blocking.
 ## Notes-deDE: Gruppensuche-Helfer: Filter, Landesflaggen und Seller-/Spam-Blocker.
@@ -18,6 +18,7 @@
 ## X-License: All Rights Reserved
 ## X-Website: https://github.com/CompassFamilyDev/PremadeCompass
 ## SavedVariables: PremadeCompassDB, AusguckDB, PremadeHubDB
+## SavedVariablesPerCharacter: PremadeCompassCharDB
 ## IconTexture: Interface\AddOns\PremadeCompass\icon
 ## AddonCompartmentFunc: PremadeCompass_Toggle
 
@@ -38,5 +39,7 @@ Core.lua
 Flags.lua
 Filter.lua
 Applicants.lua
+Roles.lua
+Teleport.lua
 UI.lua
 Minimap.lua

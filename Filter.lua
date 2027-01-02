@@ -8,6 +8,7 @@ local ADDON, ns = ...
 local L = ns.L
 
 local raw = {}                 -- unfiltered result ids of the last search
+local missed                   -- a search came in while restricted: raw is outdated
 ns.stats = { before = 0, after = 0, blocked = 0, spam = 0, activity = 0, full = 0 }
 
 -- helpers ---------------------------------------------------------------------
@@ -308,6 +309,7 @@ local function Publish(results)
     end
     panel.results = results
     panel.totalResults = count
+    ns.touchedList = true
     LFGListSearchPanel_UpdateResults(panel)
     if ns.UpdateStatus then ns.UpdateStatus() end
 end
@@ -315,6 +317,13 @@ end
 function ns.Refilter()
     if not ns.db or not LFGListFrame or not LFGListFrame.SearchPanel then return end
     if ns.IsRestricted() then return end
+    if missed then
+        local src = LFGListFrame.SearchPanel.results
+        if ns.AccessibleTable(src) then
+            raw, missed = {}, false
+            for i, id in ipairs(src) do raw[i] = id end
+        end
+    end
     if #raw == 0 and type(LFGListFrame.SearchPanel.applications) ~= "table" then return end
     local list = {}
     for _, id in ipairs(raw) do
@@ -333,9 +342,10 @@ end
 
 local function OnUpdateResultList(panel)
     if not ns.db then return end
-    if ns.IsRestricted() then return end
+    if ns.IsRestricted() then missed = true return end
     local src = panel.results
     if type(src) ~= "table" then return end
+    missed = false
     raw = {}
     for i, id in ipairs(src) do raw[i] = id end
     ns.stats.before = #raw
@@ -413,7 +423,49 @@ local function QueueRefilter()
     end)
 end
 
+-- Rows that were drawn by add-on code are "tainted". When Blizzard updates such a row while search data is
+-- secret (boss fight, running keystone, PvP match), its own code errors. So take those rows away just
+-- before such a restriction starts, and filter again when it is over.
+local SECRET_KINDS = { "Encounter", "ChallengeMode", "PvPMatch" }
+local dropped
+
+local function SearchDataRestricted()
+    local api, kinds, states = C_RestrictedActions, Enum.AddOnRestrictionType, Enum.AddOnRestrictionState
+    if not (api and api.GetAddOnRestrictionState and kinds and states) then return false end
+    for _, name in ipairs(SECRET_KINDS) do
+        if kinds[name] and api.GetAddOnRestrictionState(kinds[name]) ~= states.Inactive then return true end
+    end
+    return false
+end
+
+local function DropRows()
+    local panel = LFGListFrame and LFGListFrame.SearchPanel
+    if not (ns.touchedList and panel and panel.ScrollBox and panel.ScrollBox.RemoveDataProvider) then return end
+    panel.ScrollBox:RemoveDataProvider()
+    -- a selected group is checked without a row: Blizzard would read its secret data as well
+    if panel.selectedResult ~= nil then panel.selectedResult = nil end
+    ns.touchedList, dropped = false, true
+end
+
+local function OnRestriction(_, event, kind, state)
+    if event == "ADDON_RESTRICTION_STATE_CHANGED" then
+        local states = Enum.AddOnRestrictionState
+        for _, name in ipairs(SECRET_KINDS) do
+            if Enum.AddOnRestrictionType[name] == kind and state ~= states.Inactive then DropRows() return end
+        end
+    end
+    -- over (the Combat restriction may end a moment later, so PLAYER_REGEN_ENABLED tries again)
+    if dropped and not SearchDataRestricted() and not ns.IsRestricted() then
+        dropped = false
+        ns.Refilter()
+    end
+end
+
 ns.OnReady(function()
+    local watch = CreateFrame("Frame")
+    pcall(watch.RegisterEvent, watch, "ADDON_RESTRICTION_STATE_CHANGED")
+    watch:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watch:SetScript("OnEvent", ns.Safe(OnRestriction))
     local ev = CreateFrame("Frame")
     ev:RegisterEvent("LFG_LIST_SEARCH_RESULT_UPDATED")
     ev:RegisterEvent("GROUP_ROSTER_UPDATE")
@@ -458,7 +510,17 @@ function ns.SeasonDungeons()
         end
     end
     -- 1st choice: the season list shipped with the addon (SeasonData.lua, kept up to date by the repo's season check)
-    for _, d in ipairs(ns.SEASON and ns.SEASON.dungeons or {}) do Add(d.id) end
+    -- unless the game already runs another season (none of the shipped dungeons is in its list)
+    local shipped = ns.SEASON and ns.SEASON.dungeons or {}
+    local live = {}
+    for _, id in ipairs(C_ChallengeMode and C_ChallengeMode.GetMapTable and C_ChallengeMode.GetMapTable() or {}) do
+        live[id] = true
+    end
+    local outdated = next(live) ~= nil
+    for _, d in ipairs(shipped) do if live[d.id] then outdated = false end end
+    if not outdated then
+        for _, d in ipairs(shipped) do Add(d.id) end
+    end
     -- fallback: the game's own current map list
     if #season == 0 and C_ChallengeMode and C_ChallengeMode.GetMapTable then
         for _, mapID in ipairs(C_ChallengeMode.GetMapTable() or {}) do Add(mapID) end

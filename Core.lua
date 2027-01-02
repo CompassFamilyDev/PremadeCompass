@@ -39,7 +39,7 @@ ns.defaults = {
     bossMin         = 0,      -- raids: at least this many bosses killed (0 = off)
     bossMax         = 0,      -- raids: at most this many bosses killed (0 = off)
     raidDiff        = {},     -- [14|15|16] = true -> only these raid difficulties (empty = all)
-    ui = { scale = 100, font = "default", skin = "dark" }, -- settings window look
+    ui = { scale = 100, font = "default", skin = "dark", effect = "flat", colors = {} }, -- settings window look
     cat = {                   -- settings that exist once for dungeons and once for raids
         -- roles: how many members of a role a listed group must already have (min / max empty = no limit)
         dungeon = { hideBlocked = true, dedupeLeader = false, hideExpert = false, hiddenLangs = {},
@@ -51,6 +51,16 @@ ns.defaults = {
     },
     sortMode        = "default", -- default | newest | score
     blocked         = {},     -- [leaderName] = true
+    tpPopup         = true,   -- teleport popup when a dungeon group is joined or full
+}
+
+-- per character: the saved role and what to confirm automatically
+ns.charDefaults = {
+    roleDungeon = "off", -- Mythic+ / dungeons: off | spec | TANK | HEALER | DAMAGER
+    roleRaid    = "off", -- raids: same values
+    -- send my own sign-up at once / confirm the role check when the leader signs up the group
+    autoSoloDungeon  = true, autoSoloRaid  = true,
+    autoGroupDungeon = true, autoGroupRaid = true,
 }
 
 local function CopyDefaults(src, dst)
@@ -143,7 +153,7 @@ end
 
 -- While Blizzard restricts add-on access (combat, boss encounter, running keystone)
 -- we leave the group list completely alone.
-local RESTRICTION_KINDS = { "Combat", "Encounter", "ChallengeMode" }
+local RESTRICTION_KINDS = { "Combat", "Encounter", "ChallengeMode", "PvPMatch" }
 function ns.IsRestricted()
     local api = C_RestrictedActions
     local kinds, states = Enum.AddOnRestrictionType, Enum.AddOnRestrictionState
@@ -194,7 +204,32 @@ f:SetScript("OnEvent", function(_, _, name)
             for _, c in pairs(PremadeCompassDB.cat) do c.roles.TANK = { on = true, min = 1 } end
         end
         PremadeCompassDB.hasTank = nil
+        -- blocked leaders, anti-spam and "Expert" now have one switch for dungeons and raids
+        if not PremadeCompassDB.sharedSearch then
+            local d, r = PremadeCompassDB.cat.dungeon, PremadeCompassDB.cat.raid
+            for _, k in ipairs({ "hideBlocked", "dedupeLeader", "hideExpert" }) do
+                local on = d[k] or r[k]
+                d[k], r[k] = on, on
+            end
+            PremadeCompassDB.sharedSearch = true
+        end
         ns.db = PremadeCompassDB
+        PremadeCompassCharDB = PremadeCompassCharDB or {}
+        -- the first test version had one role for everything
+        if PremadeCompassCharDB.role then
+            PremadeCompassCharDB.roleDungeon = PremadeCompassCharDB.role
+            PremadeCompassCharDB.roleRaid = PremadeCompassCharDB.role
+            PremadeCompassCharDB.role = nil
+        end
+        for _, k in ipairs({ "autoSolo", "autoGroup" }) do
+            local old = PremadeCompassCharDB[k]
+            if old ~= nil then
+                PremadeCompassCharDB[k .. "Dungeon"], PremadeCompassCharDB[k .. "Raid"] = old, old
+                PremadeCompassCharDB[k] = nil
+            end
+        end
+        CopyDefaults(ns.charDefaults, PremadeCompassCharDB)
+        ns.char = PremadeCompassCharDB
     end
     TryReady()
     if ready then f:UnregisterEvent("ADDON_LOADED") end
@@ -228,6 +263,26 @@ SlashCmdList["PREMADECOMPASS"] = function(msg)
         end
     elseif cmd == "minimap" then
         db.minimapShow = not db.minimapShow; ns.OnSettingChanged()
+    elseif cmd == "tp" then
+        if arg:lower() == "scan" then
+            if ns.DebugTeleport then ns.DebugTeleport() end
+        elseif ns.ShowTeleport then
+            ns.ShowTeleport()
+        end
+    elseif cmd == "role" then
+        -- /pc role [m+ / raid] tank / heal / dd / spec / off (without m+/raid: both)
+        local roles = { off = "off", spec = "spec", tank = "TANK", heal = "HEALER", healer = "HEALER", dd = "DAMAGER", dps = "DAMAGER" }
+        local what, value = arg:lower():match("^(%S*)%s*(%S*)$")
+        if value == "" then what, value = "", what end
+        local keys = { [""] = { "roleDungeon", "roleRaid" }, ["m+"] = { "roleDungeon" }, raid = { "roleRaid" } }
+        local role, targets = roles[value or ""], keys[what or ""]
+        if role and targets then
+            for _, k in ipairs(targets) do ns.char[k] = role end
+            ns.Print("role m+:", ns.char.roleDungeon, "raid:", ns.char.roleRaid)
+            ns.OnSettingChanged()
+        else
+            ns.Print("/pc role [m+ / raid] tank / heal / dd / spec / off")
+        end
     elseif cmd == "applicants" then
         if ns.DebugApplicants then ns.DebugApplicants() end
     elseif cmd == "raids" then
@@ -241,6 +296,8 @@ SlashCmdList["PREMADECOMPASS"] = function(msg)
         ns.Print(L["/pc on|off  – filter on/off"])
         ns.Print(L["/pc block <Name-Realm> | unblock <Name-Realm> | list"])
         ns.Print(L["/pc region auto|eu|us"])
+        ns.Print("/pc role [m+ / raid] tank / heal / dd / spec / off")
+        ns.Print("/pc tp")
     end
 end
 
