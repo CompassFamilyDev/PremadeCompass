@@ -1,5 +1,9 @@
 # PremadeCompass Changelog
 
+## v1.6.0 (2027-01-02)
+
+- Saved roles, dungeon teleports, new looks, fix group list error in boss fights / Rolle speichern, Dungeon-Teleports, neue Darstellung, Fehler in der Gruppenliste im Bosskampf behoben
+
 ## v1.5.1 (2026-12-28)
 
 - Fix group finder errors from the applicant filter, decline by button / Fehler durch den Bewerberfilter behoben, Ablehnen per Knopf

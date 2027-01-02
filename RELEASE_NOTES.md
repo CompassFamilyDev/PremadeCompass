@@ -1,3 +1,3 @@
-# PremadeCompass v1.5.1
+# PremadeCompass v1.6.0
 
-- Fix group finder errors from the applicant filter, decline by button / Fehler durch den Bewerberfilter behoben, Ablehnen per Knopf
+- Saved roles, dungeon teleports, new looks, fix group list error in boss fights / Rolle speichern, Dungeon-Teleports, neue Darstellung, Fehler in der Gruppenliste im Bosskampf behoben
